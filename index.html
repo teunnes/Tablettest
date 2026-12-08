@@ -1959,7 +1959,14 @@ SMART.coffee = (t, d) => {
 };
 
 /* ---------- Afvalkalender (uit de IcalCalendar-app: tags 'Events vandaag/morgen over …') ---------- */
-const WASTE = { at: 0, tokens: [], cals: [], err: null };
+const WASTE = { at: 0, tokens: [], cals: [], events: null, err: null };
+// Alle komende evenementen van de IcalCalendar-app: de keuzelijst van de kaart "Specifiek evenement begint binnen…" geeft ze met agenda en startdatum
+const ICAL_EVENT_CARD = 'homey:app:no.runely.calendar:event_in';
+async function loadCalEvents() {
+  const res = await homey(`/manager/flow/flowcardcondition/${encodeURIComponent(cardUri(ICAL_EVENT_CARD))}/${encodeURIComponent(ICAL_EVENT_CARD)}/autocomplete?name=event&query=`);
+  return (Array.isArray(res) ? res : []).map(e => ({ name: String(e.name || ''), cal: String(e.description || '').split(' -- ')[0], start: new Date(e.start) }))
+    .filter(e => e.name && !isNaN(e.start)).sort((a, b) => a.start - b.start);
+}
 const WASTE_TYPES = [[/plastic|pmd|pbd|verpakking/i, 'Plastic', '#f97316'], [/papier|karton/i, 'Papier', '#2563eb'], [/gft|groen|tuin|bio/i, 'GFT', '#16a34a'],
   [/glas/i, 'Glas', '#0d9488'], [/textiel/i, 'Textiel', '#7c3aed'], [/kerstboom/i, 'Kerstboom', '#15803d'], [/rest|grijs|grof/i, 'Restafval', '#6b7280']];
 const wasteType = txt => { const m = WASTE_TYPES.find(([re]) => re.test(txt)); return m ? { name: m[1], color: m[2] } : { name: txt.trim(), color: '#6b7280' }; };
@@ -1971,6 +1978,7 @@ async function loadWaste(force) {
     const all = Object.values(await homey('/manager/flowtoken/flowtoken') || {});
     const cals = [...new Set(all.map(x => (tokId(x).match(/ical_calendar_(.+)_today$/) || [])[1]).filter(Boolean))];
     const waste = cals.filter(n => /afval|vuil|container|huisvuil|mijnafval|waste|gft|plastic/i.test(n));
+    WASTE.events = await loadCalEvents().catch(() => null);
     WASTE.tokens = all; WASTE.allCals = cals; WASTE.cals = waste.length ? waste : cals; WASTE.err = WASTE.cals.length ? null : 'geen afvalkalender gevonden';
   } catch (e) { WASTE.err = e.message; }
   refreshTiles(t => t.type === 'waste');
@@ -1982,7 +1990,22 @@ function wasteFor(cal) {
   const val = suffix => WASTE.tokens.find(x => tokId(x).endsWith(`ical_calendar_${cal}_${suffix}`))?.value;
   const g = suffix => WASTE.tokens.find(x => tokId(x).endsWith(':' + suffix))?.value;
   const nc = g('event_next_calendar_name'), nt = g('event_next_title'), nd = g('event_next_startdate');
-  return { today: splitEvents(val('today')).map(wasteType), tomorrow: splitEvents(val('tomorrow')).map(wasteType), next: nc === cal && nt ? { ...wasteType(nt), date: nd } : null };
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  const upcoming = WASTE.events && WASTE.events.filter(e => e.cal === cal && e.start >= day0).map(e => ({ ...wasteType(e.name), start: e.start }));
+  return { today: splitEvents(val('today')).map(wasteType), tomorrow: splitEvents(val('tomorrow')).map(wasteType), next: nc === cal && nt ? { ...wasteType(nt), date: nd } : null, upcoming };
+}
+// "vandaag", "morgen", "wo 16 dec"
+function wasteDay(d) {
+  const a = new Date(d); a.setHours(0, 0, 0, 0); const n = new Date(); n.setHours(0, 0, 0, 0);
+  const diff = Math.round((a - n) / 864e5);
+  return diff === 0 ? 'vandaag' : diff === 1 ? 'morgen' : diff < 7 ? a.toLocaleDateString('nl-NL', { weekday: 'long' }) : a.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+function openWaste(t) {
+  const cal = wasteCal(t); if (!cal) return;
+  const W = wasteFor(cal);
+  if (!W.upcoming) return toast('De lijst met evenementen is niet op te halen', true);
+  const rows = W.upcoming.map(w => `<div class="w-row" style="padding:8px 0;border-bottom:1px solid rgba(127,127,127,.15)">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${esc(wasteDay(w.start))}${/^(vandaag|morgen)$/.test(wasteDay(w.start)) ? ' · ' + w.start.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''}</span></div></div>`).join('');
+  openModal(`${sheetHead('Afval · ' + esc(cal))}<div style="overflow:auto;max-height:60vh">${rows || '<div class="muted">Geen ophaaldagen gevonden in deze agenda</div>'}</div>`);
 }
 const binSvg = col => `<svg viewBox="0 0 24 24" class="bin" style="color:${col}"><path fill="currentColor" d="M4 6h16l-1.4 14.2A2 2 0 0 1 16.6 22H7.4a2 2 0 0 1-2-1.8zM3 3.5h18v2H3zM9 1h6v2H9z"/><path fill="#fff" opacity=".85" d="M8 9h1.6l.5 10H8.6zm3.2 0h1.6v10h-1.6zm3.2 0H16l-.6 10h-1.5z"/></svg>`;
 TILE.waste = (t) => {
@@ -1993,9 +2016,15 @@ TILE.waste = (t) => {
     <div class="vac-rooms">${WASTE.cals.map(c => `<button data-tact="wastecal" data-cal="${esc(c)}" data-tid="${t.id}">${esc(c)}</button>`).join('')}</div>`;
   if (WASTE.err) return `<div class="muted" style="font-weight:600">Afval</div><div class="muted">${esc(WASTE.err === 'geen afvalkalender gevonden' ? 'Geen afvalkalender gevonden. Voeg in de IcalCalendar-app een agenda met "Afval" in de naam toe.' : 'Afvalkalender ophalen lukt niet: ' + WASTE.err)}</div>`;
   const W = wasteFor(cal);
+  const head = `<div class="muted" style="font-weight:600">Afval${WASTE.cals.length > 1 ? ' · ' + esc(cal) : ''}</div>`;
+  if (W.upcoming) {
+    const max = Math.max(1, tileSize(t)[1] * 2 - 1);
+    const list = W.upcoming.slice(0, max).map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${esc(wasteDay(w.start))}${/^(vandaag|morgen)$/.test(wasteDay(w.start)) ? ' aan de straat' : ''}</span></div></div>`).join('');
+    return head + `<div class="w-list">${list || '<div class="w-none">Geen ophaaldagen gevonden</div>'}</div>`;
+  }
   const row = (when, list) => list.map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${when}</span></div></div>`).join('');
   const body = row('vandaag aan de straat', W.today) + row('morgen aan de straat', W.tomorrow);
-  return `<div class="muted" style="font-weight:600">Afval${WASTE.cals.length > 1 ? ' · ' + esc(cal) : ''}</div><div class="w-list">${body || `<div class="w-none">Vandaag en morgen niets${W.next ? `<br><span>Volgende: <b style="color:${W.next.color}">${esc(W.next.name)}</b> ${esc(W.next.date || '')}</span>` : ''}</div>`}</div>`;
+  return head + `<div class="w-list">${body || `<div class="w-none">Vandaag en morgen niets${W.next ? `<br><span>Volgende: <b style="color:${W.next.color}">${esc(W.next.name)}</b> ${esc(W.next.date || '')}</span>` : ''}</div>`}</div>`;
 };
 
 /* ---------- Energiestroom en zonneprognose ---------- */
@@ -2534,6 +2563,7 @@ async function tileTap(t) {
     }
     case 'gauge': return t.deviceId && openDetail({ type: 'device', deviceId: t.deviceId });
     case 'weather': return openWeather();
+    case 'waste': return openWaste(t);
     case 'presence': return openPeople();
     case 'button': return pressButton(t);
     case 'energy': return openDetail({ type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id });
