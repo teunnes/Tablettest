@@ -165,7 +165,8 @@
   .sec-h .edit { background: none; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: var(--rowh);
     grid-auto-flow: dense; gap: 12px; }
-  .s-2x1 { grid-column: span 2; } .s-1x2 { grid-row: span 2; } .s-2x2 { grid-column: span 2; grid-row: span 2; }
+  .cw-2 { grid-column: span 2; } .cw-3 { grid-column: span 3; } .cw-4 { grid-column: span 4; }
+  .ch-2 { grid-row: span 2; } .ch-3 { grid-row: span 3; } .ch-4 { grid-row: span 4; }
   .tile2 { position: relative; overflow: hidden; border-radius: 18px; background: #fff; color: #15171a; padding: 18px;
     box-shadow: 0 1px 2px rgba(0,0,0,.04); text-align: left; display: flex; flex-direction: column; min-width: 0; }
   .tile2[role="button"] { cursor: pointer; transition: transform .12s; }
@@ -515,6 +516,18 @@
   .edit { position: absolute; inset: 0; z-index: 5; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: flex-end; gap: 6px; padding: 8px; }
   .edit button { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.95); color: #15171a; box-shadow: 0 2px 8px rgba(0,0,0,.2); font-size: 17px; display: grid; place-items: center; }
   .edit button.del { background: #ef4444; color: #fff; }
+  .edit .rs { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; touch-action: none; cursor: nwse-resize; }
+  .edit .rs::after { content: ''; position: absolute; right: 10px; bottom: 10px; width: 16px; height: 16px; border-right: 4px solid #2f6fe4; border-bottom: 4px solid #2f6fe4; border-radius: 0 0 6px 0; }
+  .edit .size-tag { position: absolute; left: 10px; bottom: 10px; padding: 3px 9px; border-radius: 8px; background: #2f6fe4; color: #fff; font-size: 13px; font-weight: 700; opacity: 0; transition: opacity .15s; pointer-events: none; }
+  .tile2.resizing { outline: 3px solid #2f6fe4 !important; z-index: 6; } .tile2.resizing .size-tag { opacity: 1; }
+  .drag-src { opacity: .3; }
+  .drag-ghost { position: fixed; z-index: 60; pointer-events: none; margin: 0; box-shadow: 0 18px 40px rgba(0,0,0,.25); transform: scale(1.03); opacity: .95; }
+  .drag-ghost .edit button, .drag-ghost .edit .rs { visibility: hidden; }
+  .sec-h.drop-here { box-shadow: 0 -4px 0 #2f6fe4; }
+  .tiles.editing:not(:has(.tile2)) { min-height: 90px; border: 2px dashed #c9ced6; border-radius: 16px; }
+  .tiles.editing:not(:has(.tile2))::before { content: 'Sleep hier een tegel naartoe'; margin: auto; color: #8a9099; grid-column: 1 / -1; align-self: center; text-align: center; }
+  body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; }
+  body.dragging #main { overflow: hidden; touch-action: none; }
   .t-add { align-items: center; justify-content: center; border: 2px dashed #b9bec6; background: transparent; color: #7b818a; font-size: 18px; font-weight: 600; cursor: pointer; box-shadow: none; }
 
   /* Keuzevenster */
@@ -548,6 +561,7 @@
 
   @media (max-width: 900px) {
     .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); --rowh: 170px !important; }
+    .cw-3, .cw-4 { grid-column: span 2; }
     .tile2 { padding: 14px; }
     .tile2.t-playlist { padding: 0; }
     .t-playlist .lbl { padding: 12px; }
@@ -1278,11 +1292,123 @@ const CLASS_ICON = { light: 'bulb', socket: 'plug', thermostat: 'thermo', sensor
 
 /* ---------- Tegels tekenen ---------- */
 const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar', 'gauge'].includes(t.type);
+/* Grootte 'BxH': 1–4 tegels breed, 1–4 hoog */
+const tileSize = t => { const m = String(t.size || '1x1').match(/^(\d)x(\d)$/); return m ? [Math.min(4, Math.max(1, +m[1])), Math.min(4, Math.max(1, +m[2]))] : [1, 1]; };
 function tileClass(t) {
-  const col = t.color && t.color !== 'white' ? ` colored c-${t.color}` : '';
-  return `tile2 t-${t.type} s-${t.size || '1x1'}${col}`;
+  const col = t.color && t.color !== 'white' ? ` colored c-${t.color}` : '', [w, h] = tileSize(t);
+  return `tile2 t-${t.type} s-${w}x${h} cw-${w} ch-${h}${col}`;
 }
+/* ---------- Bewerken: tegels slepen (verplaatsen) en aan de hoek trekken (grootte) ---------- */
+const DRAG = { active: false };
+function gridMetrics(grid) {
+  const cs = getComputedStyle(grid), cols = cs.gridTemplateColumns.split(' ').filter(Boolean).length;
+  const gap = parseFloat(cs.columnGap) || 12, rowGap = parseFloat(cs.rowGap) || 12;
+  const colW = (grid.clientWidth - gap * (cols - 1)) / cols, rowH = parseFloat(cs.gridAutoRows) || 170;
+  return { cols, colW: colW + gap, rowH: rowH + rowGap };
+}
+function setSizeClass(el, w, h) {
+  el.className = el.className.replace(/\b(s-\dx\d|cw-\d|ch-\d)\b/g, '').trim() + ` s-${w}x${h} cw-${w} ch-${h}`;
+  const tag = el.querySelector('.size-tag'); if (tag) tag.textContent = `${w}×${h}`;
+}
+function startResize(e, el) {
+  const t = findTile(el.dataset.tid); if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  const m = gridMetrics(el.parentElement), [w0, h0] = tileSize(t);
+  let w = w0, h = h0;
+  DRAG.active = true; el.classList.add('resizing'); document.body.classList.add('dragging');
+  const move = ev => {
+    const nw = Math.max(1, Math.min(m.cols, Math.round(w0 + (ev.clientX - e.clientX) / m.colW)));
+    const nh = Math.max(1, Math.min(4, Math.round(h0 + (ev.clientY - e.clientY) / m.rowH)));
+    if (nw !== w || nh !== h) { w = nw; h = nh; setSizeClass(el, w, h); navigator.vibrate?.(8); }
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    DRAG.active = false; document.body.classList.remove('dragging'); el.classList.remove('resizing');
+    if (w !== w0 || h !== h0) { t.size = `${w}x${h}`; saveDash(); }
+    renderHome(); DRAG.rerender = false;
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+function beginMove() {
+  const d = DRAG.pending; if (!d) return;
+  DRAG.active = true; DRAG.move = d; DRAG.pending = null;
+  const main = $('#main'), st = main.scrollTop; main.scrollTop = st;      // lopende veegbeweging stoppen
+  const r = d.el.getBoundingClientRect();
+  const g = d.el.cloneNode(true); g.classList.add('drag-ghost'); g.removeAttribute('data-tid');
+  Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  document.body.appendChild(g); d.ghost = g; d.dx = d.x0 - r.left; d.dy = d.y0 - r.top;
+  d.el.classList.add('drag-src'); document.body.classList.add('dragging'); navigator.vibrate?.(15);
+  d.scroll = setInterval(() => {                        // vlak bij de rand: de pagina meescrollen
+    const main = $('#main'), mr = main.getBoundingClientRect();
+    if (d.y < mr.top + 70) main.scrollTop -= 14; else if (d.y > mr.bottom - 70) main.scrollTop += 14; else return;
+    dragOver(d.x, d.y);
+  }, 30);
+}
+function dragOver(x, y) {
+  const d = DRAG.move; if (!d) return;
+  d.ghost.style.left = x - d.dx + 'px'; d.ghost.style.top = y - d.dy + 'px';
+  if (Date.now() - (d.lastMove || 0) < 120) return;
+  const hit = document.elementFromPoint(x, y); if (!hit) return;
+  const head = d.el.classList.contains('sec-h');
+  document.querySelectorAll('.drop-here').forEach(x => x.classList.remove('drop-here'));
+  const tgt = hit.closest('#tiles .tile2[data-tid], #tiles .sec-h'), grid = hit.closest('#tiles .tiles');
+  if (head) {                                            // een kop: alleen aanwijzen, bij loslaten verplaatsen
+    d.target = tgt && tgt !== d.el ? tgt : null; d.target?.classList.add('drop-here'); return;
+  }
+  if (tgt === d.el) return;
+  let moved = false;
+  if (tgt?.classList.contains('sec-h')) {                // op een kop: bovenaan die groep
+    const g = tgt.nextElementSibling; if (g?.classList.contains('tiles') && g.firstElementChild !== d.el) { g.prepend(d.el); moved = true; }
+  } else if (tgt) {
+    const r = tgt.getBoundingClientRect(), after = x > r.left + r.width / 2;
+    const ref = after ? tgt.nextElementSibling : tgt;
+    if (ref !== d.el && d.el.nextElementSibling !== ref || d.el.parentElement !== tgt.parentElement) { tgt.parentElement.insertBefore(d.el, ref); moved = true; }
+  } else if (grid && !grid.contains(d.el)) {             // lege groep of leeg stuk van een groep
+    grid.insertBefore(d.el, grid.querySelector('.t-add')); moved = true;
+  }
+  if (moved) d.lastMove = Date.now();
+}
+function endMove(cancel) {
+  const d = DRAG.move; DRAG.move = null; DRAG.active = false;
+  clearInterval(d.scroll); d.ghost.remove(); d.el.classList.remove('drag-src'); document.body.classList.remove('dragging');
+  document.querySelectorAll('.drop-here').forEach(x => x.classList.remove('drop-here'));
+  const pg = curPage();
+  if (!cancel) {
+    let ids;
+    if (d.el.classList.contains('sec-h')) {
+      if (d.target) { ids = pg.tiles.map(t => t.id).filter(id => id !== d.id); ids.splice(ids.indexOf(d.target.dataset.tid), 0, d.id); }
+    } else ids = [...document.querySelectorAll('#tiles > .sec-h, #tiles > .tiles > [data-tid]')].map(x => x.dataset.tid);
+    if (ids) {
+      const byId = Object.fromEntries(pg.tiles.map(t => [t.id, t]));
+      const next = ids.map(id => byId[id]).filter(Boolean); pg.tiles.forEach(t => { if (!next.includes(t)) next.push(t); });
+      if (next.some((t, i) => t !== pg.tiles[i])) { pg.tiles = next; saveDash(); }
+    }
+  }
+  DRAG.rerender = false; renderHome();
+}
+document.addEventListener('pointerdown', e => {
+  if (!state.edit || state.view !== 'home' || e.button > 0) return;
+  const rs = e.target.closest('#tiles .rs'); if (rs) return startResize(e, rs.closest('.tile2'));
+  const ov = e.target.closest('#tiles .edit'); if (!ov || e.target.closest('button')) return;
+  const el = ov.parentElement;
+  DRAG.pending = { el, id: el.dataset.tid, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse' };
+  if (DRAG.pending.touch) DRAG.pending.timer = setTimeout(beginMove, 280);   // even vasthouden; zo kun je nog gewoon scrollen
+});
+document.addEventListener('pointermove', e => {
+  const p = DRAG.pending;
+  if (p) { const dist = Math.hypot(e.clientX - p.x0, e.clientY - p.y0);
+    if (p.touch && dist > 10) { clearTimeout(p.timer); DRAG.pending = null; }     // dat was scrollen
+    else if (!p.touch && dist > 6) beginMove(); }
+  if (DRAG.move) { DRAG.move.x = e.clientX; DRAG.move.y = e.clientY; dragOver(e.clientX, e.clientY); }
+});
+const dragStop = cancel => () => { if (DRAG.pending) { clearTimeout(DRAG.pending.timer); DRAG.pending = null; } if (DRAG.move) endMove(cancel); };
+document.addEventListener('pointerup', dragStop(false));
+document.addEventListener('pointercancel', dragStop(false));
+document.addEventListener('touchmove', e => { if (DRAG.move || document.body.classList.contains('dragging')) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (state.edit && e.target.closest('#tiles')) e.preventDefault(); });
+
 function renderHome() {
+  if (DRAG.active) { DRAG.rerender = true; return; }     // niet verbouwen terwijl je sleept
   const pg = curPage();
   // Koppen verdelen de pagina in groepen; elke groep heeft een eigen tegelraster.
   const secs = [{ head: null, tiles: [] }];
@@ -1293,7 +1419,7 @@ function renderHome() {
     <div class="tiles-wrap" id="tiles">${secs.map((sc, i) => {
       const last = i === secs.length - 1;
       return (sc.head ? `<div class="sec-h${state.edit ? ' editing' : ''}" data-tid="${sc.head.id}"></div>` : '')
-        + (sc.tiles.length || (last && add) ? `<div class="tiles ${state.edit ? 'editing' : ''}">${sc.tiles.map(tileDiv).join('')}${last ? add : ''}</div>` : '');
+        + (sc.tiles.length || state.edit ? `<div class="tiles ${state.edit ? 'editing' : ''}">${sc.tiles.map(tileDiv).join('')}${last ? add : ''}</div>` : '');
     }).join('')}</div>`;
   renderDashTop(); sizeRows();
   pg.tiles.forEach(fillTile);
@@ -1364,11 +1490,9 @@ function fillTile(t) {
   if (state.edit) html += `<div class="edit">
       ${['heading', 'text', 'gauge'].includes(t.type) ? `<button data-edit="cfg" data-tid="${t.id}" aria-label="Aanpassen">✎</button>` : ''}
       <button data-edit="when" data-tid="${t.id}" aria-label="Wanneer tonen" title="Wanneer tonen">👁</button>
-      <button data-edit="left" data-tid="${t.id}" aria-label="Naar voren">◀</button>
-      <button data-edit="right" data-tid="${t.id}" aria-label="Naar achteren">▶</button>
-      <button data-edit="size" data-tid="${t.id}" aria-label="Grootte" title="Grootte: ${t.size}">⤢</button>
-      <button data-edit="color" data-tid="${t.id}" aria-label="Kleur">🎨</button>
-      <button data-edit="del" class="del" data-tid="${t.id}" aria-label="Verwijderen">✕</button></div>`;
+      ${t.type === 'heading' ? '' : `<button data-edit="color" data-tid="${t.id}" aria-label="Kleur">🎨</button>`}
+      <button data-edit="del" class="del" data-tid="${t.id}" aria-label="Verwijderen">✕</button>
+      ${t.type === 'heading' ? '' : `<div class="rs" aria-label="Grootte: sleep om te vergroten" title="Sleep om de grootte te wijzigen"></div><div class="size-tag">${tileSize(t).join('×')}</div>`}</div>`;
   if (el._h === html) return;          // niets veranderd: niet opnieuw tekenen (voorkomt knipperen)
   el._h = html; el.innerHTML = html;
   el.querySelectorAll('.big, .flow .node b').forEach((n, i) => { if (oldNums[i] != null && oldNums[i] !== n.textContent) countTo(n, oldNums[i]); });
@@ -1950,7 +2074,7 @@ TILE.lights = (t, el) => {
   return `<div class="lhead"><div><b>${esc(t.label || 'Lampen')}</b><span class="muted"> · ${totalOn ? totalOn + ' aan' : 'alles uit'}</span></div>
       ${totalOn ? `<button class="tb sm" data-tact="allout" data-tid="${t.id}">Alles uit</button>` : ''}</div>
     <div class="lrows">${rows}</div>
-    ${moods.length && t.size !== '2x1' ? `<div class="lmoods">${moods.map(m => `<button data-tact="mood" data-mood="${m.id}" data-tid="${t.id}">${I.sparkle}${esc(m.name)}</button>`).join('')}</div>` : ''}`;
+    ${moods.length && !(tileSize(t)[1] === 1 && tileSize(t)[0] > 1) ? `<div class="lmoods">${moods.map(m => `<button data-tact="mood" data-mood="${m.id}" data-tid="${t.id}">${I.sparkle}${esc(m.name)}</button>`).join('')}</div>` : ''}`;
 };
 HOMEY_TYPES.push('lights');
 
