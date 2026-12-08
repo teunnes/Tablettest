@@ -248,8 +248,9 @@
   .tile2.lit { background: linear-gradient(150deg, color-mix(in srgb, var(--glow) 38%, #fff) 0%, #fff 75%); transition: background .4s; }
   .tile2.lit .corner { color: color-mix(in srgb, var(--glow) 80%, #000); filter: drop-shadow(0 0 8px var(--glow)); }
   .tile2.lit .switch.on { background: color-mix(in srgb, var(--glow) 75%, #888) !important; }
-  .big.bump { animation: bump .5s ease-out; }
-  @keyframes bump { 0% { transform: translateY(6px); opacity: .3; } 100% { transform: none; opacity: 1; } }
+  .fadein { animation: fadein .4s ease-out; }
+  @keyframes fadein { from { opacity: .35; } }
+  .big, .flow .node b { font-variant-numeric: tabular-nums; }
   .dash-top .live { font-size: 13px; font-weight: 600; color: #7b818a; display: inline-flex; align-items: center; gap: 6px; }
   .dash-top .live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #b8bcc2; }
   .dash-top .live.on { color: #15803d; } .dash-top .live.on::before { background: #22c55e; animation: pulse 2s infinite; }
@@ -1040,9 +1041,27 @@ function refreshTiles(pred) {
   if (state.view !== 'home' || state.setup) return;
   curPage().tiles.filter(pred).forEach(fillTile);
 }
+/* Getal rustig laten doortellen van oude naar nieuwe waarde (geen sprong of beweging) */
+function parseNl(txt) {
+  const m = String(txt).match(/^(-?[\d.]*\d(?:,\d+)?)(.*)$/s); if (!m) return null;
+  const dec = (m[1].split(',')[1] || '').length;
+  return { v: parseFloat(m[1].replace(/\./g, '').replace(',', '.')), dec, rest: m[2] };
+}
+function countTo(node, fromTxt) {
+  const a = parseNl(fromTxt), b = parseNl(node.textContent);
+  if (!a || !b || a.rest.trim() !== b.rest.trim() || a.v === b.v) { node.classList.add('fadein'); return; }
+  const t0 = performance.now(), dur = 700, fmtN = v => v.toLocaleString('nl-NL', { minimumFractionDigits: b.dec, maximumFractionDigits: b.dec }) + b.rest;
+  const step = now => {
+    if (!node.isConnected) return;
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    node.textContent = fmtN(a.v + (b.v - a.v) * e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  node.textContent = fmtN(a.v); requestAnimationFrame(step);
+}
 function fillTile(t) {
   const el = document.querySelector(`[data-tid="${t.id}"]`); if (!el) return;
-  const oldBig = el.querySelector('.big')?.textContent;
+  const oldNums = [...el.querySelectorAll('.big, .flow .node b')].map(x => x.textContent);
   let html;
   try { html = (TILE[t.type] || (() => '<div class="muted">Onbekende tegel</div>'))(t, el); }
   catch (e) { html = `<div class="muted">Fout: ${esc(e.message)}</div>`; }
@@ -1054,8 +1073,7 @@ function fillTile(t) {
       <button data-edit="del" class="del" data-tid="${t.id}" aria-label="Verwijderen">✕</button></div>`;
   if (el._h === html) return;          // niets veranderd: niet opnieuw tekenen (voorkomt knipperen)
   el._h = html; el.innerHTML = html;
-  const nb = el.querySelector('.big');
-  if (nb && oldBig != null && oldBig !== nb.textContent) { nb.classList.add('bump'); }
+  el.querySelectorAll('.big, .flow .node b').forEach((n, i) => { if (oldNums[i] != null && oldNums[i] !== n.textContent) countTo(n, oldNums[i]); });
   if (el.querySelector('.wsbar')) tick();
 }
 const needHomey = () => homeyOn() ? (HY.err ? `<div class="muted">${esc(HY.err)}</div>` : '<div class="muted">Laden…</div>')
