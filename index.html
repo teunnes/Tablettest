@@ -25,13 +25,16 @@
     font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   input { font: inherit; }
-  .app { display: grid; grid-template-rows: 1fr auto auto; height: 100dvh; }
+  .app { display: flex; flex-direction: column; height: 100dvh; }
+  .app > main { flex: 1; min-height: 0; }
+  .app > nav, .app > .mini { flex: none; }
   main { overflow-y: auto; padding: 20px 20px 8px; }
   .hidden { display: none !important; }
 
-  /* Bottom navigation */
-  nav { position: relative; z-index: 2; display: flex; justify-content: space-around; gap: 4px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-    background: var(--panel); border-top: 1px solid var(--line); }
+  /* Muziek-navigatie: alleen buiten het dashboard, bovenin, met terug naar Dashboard */
+  nav { position: relative; z-index: 2; display: flex; justify-content: space-around; gap: 4px; padding: 8px;
+    background: color-mix(in srgb, var(--panel) 85%, transparent); border-bottom: 1px solid var(--line); }
+  nav button.navback { flex: 1.3; flex-direction: row; justify-content: center; gap: 6px; color: var(--text); font-size: 14px; font-weight: 600; }
   nav button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px;
     border-radius: 12px; color: var(--muted); font-size: 12px; }
   nav button svg { width: 24px; height: 24px; }
@@ -457,9 +460,9 @@
 <body>
 <div id="backdrop"></div>
 <div class="app">
+  <nav id="nav" class="hidden" aria-label="Muziek"></nav>
   <main id="main"></main>
   <div id="mini" class="mini hidden" role="button" tabindex="0" aria-label="Open speler"></div>
-  <nav id="nav" class="hidden" aria-label="Secties"></nav>
 </div>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -771,8 +774,10 @@ const VIEWS = [
   { id: 'settings', label: 'Instellingen', icon: 'gear' },
 ];
 function renderNav() {
-  const nav = $('#nav'); nav.classList.remove('hidden');
-  nav.innerHTML = VIEWS.map(v => `<button data-view="${v.id}" aria-current="${state.view === v.id}" aria-label="${v.label}">${I[v.icon]}<span>${v.label}</span></button>`).join('');
+  const nav = $('#nav');
+  if (state.view === 'home') { nav.classList.add('hidden'); return; }
+  nav.classList.remove('hidden');
+  nav.innerHTML = `<button class="navback" data-view="home" aria-label="Terug naar dashboard"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.4 7.4L14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg><span>Dashboard</span></button>` + VIEWS.filter(v => v.id !== 'home').map(v => `<button data-view="${v.id}" aria-current="${state.view === v.id}" aria-label="${v.label}">${I[v.icon]}<span>${v.label}</span></button>`).join('');
 }
 function go(view) {
   const from = state.view;
@@ -1131,7 +1136,7 @@ function renderDashTop() {
        <button class="tb" data-dash="rename">Naam wijzigen</button>${dash.pages.length > 1 ? '<button class="tb" data-dash="delpage">Pagina verwijderen</button>' : ''}
        <button class="tb primary" data-dash="done">Klaar</button>`
     : `${pages}<div class="alerts" id="alerts"></div>${warn}<button class="tb" data-dash="edit">✎ Bewerken</button>
-       ${isLoggedIn() ? '' : `<button class="tb" data-view="settings" aria-label="Instellingen">${I.gear}</button>`}`;
+       ${isLoggedIn() ? `<button class="tb" data-view="player" aria-label="Muziek">♪ Muziek</button>` : ''}<button class="tb" data-view="settings" aria-label="Instellingen">${I.gear}</button>`;
   if (el._h !== h) {               // alleen opnieuw opbouwen als er echt iets anders is
     const keep = $('#alerts'); el._h = h; el.innerHTML = h;
     const slot = $('#alerts'); if (keep && slot) slot.replaceWith(keep);
