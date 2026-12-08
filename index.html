@@ -157,7 +157,13 @@
   .dash-top .tb.primary { background: #2f6fe4; color: #fff; }
   .dash-top .warn { color: #b42318; font-size: 13px; }
 
-  .tiles { --rowh: 180px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: var(--rowh);
+  .tiles-wrap { --rowh: 180px; display: flex; flex-direction: column; gap: 12px; }
+  .sec-h { position: relative; display: flex; align-items: baseline; gap: 10px; padding: 6px 4px 0; color: #15171a; }
+  .sec-h.editing { min-height: 52px; outline: 2px dashed rgba(47,111,228,.5); border-radius: 12px; padding: 12px; }
+  .sec-h .sec-t { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .sec-h .sec-s { color: #6b717a; font-size: 14px; }
+  .sec-h .edit { background: none; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: var(--rowh);
     grid-auto-flow: dense; gap: 12px; }
   .s-2x1 { grid-column: span 2; } .s-1x2 { grid-row: span 2; } .s-2x2 { grid-column: span 2; grid-row: span 2; }
   .tile2 { position: relative; overflow: hidden; border-radius: 18px; background: #fff; color: #15171a; padding: 18px;
@@ -214,6 +220,24 @@
   .sv-alert { font-size: 20px; color: #ff6b6b; margin-top: 16px; font-weight: 600; }
   .sv-music { font-size: 18px; color: #7c8289; margin-top: 18px; }
   body.night #saver { color: #8a8d92; } body.night .sv-date, body.night .sv-info { color: #5d6167; }
+  .tile2.cond-off { display: none; }
+  .t-gauge { justify-content: space-between; }
+  .gauge { position: relative; flex: 1; min-height: 0; display: grid; place-items: end center; }
+  .gauge svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .gauge .g-bg, .gauge .g-fg { fill: none; stroke-width: 16; stroke-linecap: round; }
+  .gauge .g-bg { stroke: #eceef1; } .gauge .g-fg { transition: stroke-dasharray .6s, stroke .6s; }
+  .gauge .g-val { position: relative; font-size: clamp(22px, 9cqh, 40px) !important; margin-bottom: 2%; font-variant-numeric: tabular-nums; }
+  .t-gauge { container-type: size; }
+  .gauge .g-min, .gauge .g-max { position: absolute; bottom: -2px; font-size: 11px; color: #8a9099; }
+  .gauge .g-min { left: 4%; } .gauge .g-max { right: 4%; }
+  .g-name { font-size: 14px; font-weight: 600; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 6px; }
+  .t-text { overflow: hidden; }
+  .txt { font-size: 17px; line-height: 1.45; overflow: hidden; }
+  .txt .txt-h { font-size: 21px; font-weight: 700; margin-bottom: 4px; }
+  .varchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .varchip { padding: 6px 10px; border-radius: 8px; background: #eef3fd; color: #2f6fe4; font-weight: 600; font-size: 13px; }
+  .cond-tag { position: absolute; left: 8px; bottom: 8px; z-index: 3; max-width: calc(100% - 16px); padding: 3px 8px; border-radius: 8px; background: #2f6fe4; color: #fff;
+    font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .t-timeline { padding-bottom: 6px; }
   .tl-h { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
   .tl { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: 0 -6px; -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
@@ -304,7 +328,7 @@
   .tile2.colored .lmoods button, .tile2.colored .tb.sm { background: rgba(255,255,255,.18); color: #fff; }
   .t-zone .zfill { position: absolute; left: 0; right: 0; bottom: 0; height: var(--lvl, 0%); background: color-mix(in srgb, var(--glow, #ffd28a) 30%, transparent); transition: height .35s; pointer-events: none; }
   .t-zone.dragging .zfill { transition: none; }
-  .t-zone > :not(.zfill):not(.corner):not(.switch) { position: relative; }
+  .t-zone > :not(.zfill):not(.corner):not(.switch):not(.edit):not(.cond-tag) { position: relative; }
   .tile2.colored.t-zone .zfill { background: rgba(255,255,255,.14); }
   @media (min-width: 901px) { .t-zone { touch-action: none; } }
   .dimbadge { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(21,23,26,.85); color: #fff; padding: 6px 12px; border-radius: 10px; font-weight: 700; font-size: 18px; z-index: 3; pointer-events: none; }
@@ -980,6 +1004,7 @@ async function homeyPoll() {
     await homeyStatic();
     const prevUsers = HY.users; HY.users = await homey('/manager/users/user').catch(() => HY.users); logPresence(prevUsers, HY.users);
     if (curPage().tiles.some(t => t.type === 'timeline')) loadNotes();
+    if (curPage().tiles.some(t => t.type === 'text')) loadVars();
     if (!dash.auto) autoLayout();
     homeyRealtime(); rtSubscribeAll();
   } catch (e) { HY.err = e.message; }
@@ -987,7 +1012,7 @@ async function homeyPoll() {
   if (state.sheet) renderSheet();
   homeyTimer = setTimeout(homeyPoll, RT.live ? 60000 : document.hidden || state.view !== 'home' ? 20000 : 4000);
 }
-const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence', 'timeline'];
+const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence', 'timeline', 'gauge', 'text'];
 const dev = id => HY.devices?.[id];
 const capv = (d, c) => d?.capabilitiesObj?.[c]?.value;
 function zoneTree(zoneId) {
@@ -1068,6 +1093,7 @@ function deviceChanged(id) {
   });
 }
 function tileDeps(t) {
+  if (t.when?.deviceId && t.when.deviceId !== t.deviceId) return [t.when.deviceId, ...tileDeps({ ...t, when: null })];
   if (t.deviceId) return [t.deviceId];
   if (t.type === 'energy') return [(dev(t.meterId) || findMeter())?.id, (dev(t.solarId) || findSolar())?.id].filter(Boolean);
   if (t.type === 'solar') return [(dev(t.solarId) || findSolar())?.id].filter(Boolean);
@@ -1245,18 +1271,24 @@ const numericCaps = d => Object.entries(d?.capabilitiesObj || {}).filter(([, o])
 const CLASS_ICON = { light: 'bulb', socket: 'plug', thermostat: 'thermo', sensor: 'bolt', coffeemachine: 'cup', fan: 'fan', speaker: 'speaker', tv: 'tv' };
 
 /* ---------- Tegels tekenen ---------- */
-const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar'].includes(t.type);
+const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar', 'gauge'].includes(t.type);
 function tileClass(t) {
   const col = t.color && t.color !== 'white' ? ` colored c-${t.color}` : '';
   return `tile2 t-${t.type} s-${t.size || '1x1'}${col}`;
 }
 function renderHome() {
   const pg = curPage();
+  // Koppen verdelen de pagina in groepen; elke groep heeft een eigen tegelraster.
+  const secs = [{ head: null, tiles: [] }];
+  for (const t of pg.tiles) { if (t.type === 'heading') secs.push({ head: t, tiles: [] }); else secs.at(-1).tiles.push(t); }
+  const tileDiv = t => `<div class="${tileClass(t)}" data-tid="${t.id}" ${clickable(t) && !state.edit ? 'role="button" tabindex="0"' : ''}></div>`;
+  const add = state.edit ? '<button class="tile2 t-add" data-dash="add">+ Tegel toevoegen</button>' : '';
   $('#main').innerHTML = `<div class="dash-top" id="dashtop"></div>
-    <div class="tiles ${state.edit ? 'editing' : ''}" id="tiles">
-      ${pg.tiles.map(t => `<div class="${tileClass(t)}" data-tid="${t.id}" ${clickable(t) && !state.edit ? 'role="button" tabindex="0"' : ''}></div>`).join('')}
-      ${state.edit ? '<button class="tile2 t-add" data-dash="add">+ Tegel toevoegen</button>' : ''}
-    </div>`;
+    <div class="tiles-wrap" id="tiles">${secs.map((sc, i) => {
+      const last = i === secs.length - 1;
+      return (sc.head ? `<div class="sec-h${state.edit ? ' editing' : ''}" data-tid="${sc.head.id}"></div>` : '')
+        + (sc.tiles.length || (last && add) ? `<div class="tiles ${state.edit ? 'editing' : ''}">${sc.tiles.map(tileDiv).join('')}${last ? add : ''}</div>` : '');
+    }).join('')}</div>`;
   renderDashTop(); sizeRows();
   pg.tiles.forEach(fillTile);
   if (pg.tiles.some(t => t.type === 'weather') || badgeList().includes('out')) loadWeather();
@@ -1286,7 +1318,8 @@ function sizeRows() {
   const tiles = $('#tiles'), main = $('#main'); if (!tiles) return;
   if (innerWidth <= 900) return;
   const top = $('#dashtop')?.offsetHeight || 0;
-  const avail = main.clientHeight - 26 - top - 12 - 3 * 12;
+  const heads = [...tiles.querySelectorAll('.sec-h')].reduce((a, h) => a + h.offsetHeight + 12, 0);
+  const avail = main.clientHeight - 26 - top - 12 - 3 * 12 - heads;
   tiles.style.setProperty('--rowh', Math.max(150, Math.floor(avail / 4)) + 'px');
 }
 addEventListener('resize', () => { if (state.view === 'home') sizeRows(); });
@@ -1318,7 +1351,13 @@ function fillTile(t) {
   let html;
   try { html = (TILE[t.type] || (() => '<div class="muted">Onbekende tegel</div>'))(t, el); }
   catch (e) { html = `<div class="muted">Fout: ${esc(e.message)}</div>`; }
+  const vis = whenOk(t);
+  el.classList.toggle('cond-off', !state.edit && !vis);
+  el.classList.toggle('cond-has', !!t.when && state.edit);
+  if (state.edit && t.when) html += `<div class="cond-tag">👁 ${esc(whenText2(t.when))}${vis ? '' : ' · nu verborgen'}</div>`;
   if (state.edit) html += `<div class="edit">
+      ${['heading', 'text', 'gauge'].includes(t.type) ? `<button data-edit="cfg" data-tid="${t.id}" aria-label="Aanpassen">✎</button>` : ''}
+      <button data-edit="when" data-tid="${t.id}" aria-label="Wanneer tonen" title="Wanneer tonen">👁</button>
       <button data-edit="left" data-tid="${t.id}" aria-label="Naar voren">◀</button>
       <button data-edit="right" data-tid="${t.id}" aria-label="Naar achteren">▶</button>
       <button data-edit="size" data-tid="${t.id}" aria-label="Grootte" title="Grootte: ${t.size}">⤢</button>
@@ -1382,6 +1421,22 @@ const TILE = {
   },
   mood: (t) => `<div class="corner">${I.sparkle}</div><div class="name">${esc(t.label || HY.moods?.[t.moodId]?.name || 'Sfeer')}</div><div class="sub2">Activeren</div>`,
   flow: (t) => `<div class="corner">${I.flow}</div><div class="name">${esc(t.label || HY.flows?.find(f => f.id === t.flowId)?.name || 'Flow')}</div><div class="sub2">Starten</div>`,
+  heading: (t) => `<span class="sec-t">${esc(t.text || 'Kop')}</span>${t.sub ? `<span class="sec-s">${esc(t.sub)}</span>` : ''}`,
+  gauge: (t, el) => {
+    const d = dev(t.deviceId); if (!d) return HY.devices ? '<div class="muted">Apparaat niet gevonden</div>' : needHomey();
+    const v = Number(capv(d, t.cap)), o = d.capabilitiesObj?.[t.cap] || {}, min = Number(t.min ?? 0), max = Number(t.max ?? 100);
+    const f = isNaN(v) ? 0 : Math.max(0, Math.min(1, (v - min) / ((max - min) || 1)));
+    const col = t.reverse ? `hsl(${Math.round(f * 120)} 70% 45%)` : `hsl(${Math.round(120 - f * 120)} 70% 45%)`;
+    const L = Math.PI * 80, val = isNaN(v) ? '–' : t.cap === 'measure_power' ? kw(v) : num(v, v % 1 && Math.abs(v) < 100 ? 1 : 0) + (o.units ? (o.units === '%' || o.units === '°C' ? '' : ' ') + (o.units === '°C' ? '°' : o.units) : '');
+    return `<div class="gauge"><svg viewBox="0 0 200 120" aria-hidden="true">
+        <path d="M20 105 A80 80 0 0 1 180 105" class="g-bg"/><path d="M20 105 A80 80 0 0 1 180 105" class="g-fg" style="stroke:${col};stroke-dasharray:${(f * L).toFixed(1)} ${L.toFixed(1)}"/></svg>
+      <div class="g-val big">${esc(val)}</div><div class="g-min">${num(min)}</div><div class="g-max">${num(max)}</div></div>
+      <div class="g-name">${esc(t.label || d.name)}<span class="muted"> · ${esc(o.title || t.cap)}</span></div>`;
+  },
+  text: (t) => {
+    if (/\{[^}]+\}/.test(t.text || '') && homeyOn() && !VARS.at) loadVars();
+    return `<div class="txt">${mdLite(fillVars(t.text || ''))}</div>`;
+  },
   timeline: (t) => {
     const src = t.src || 'all';
     const list = [...(src !== 'homey' ? EVENTS : []), ...(src !== 'local' ? NOTES.list : [])].sort((a, b) => b.t - a.t).slice(0, 30);
@@ -1960,6 +2015,7 @@ async function tileTap(t) {
       if (d.capabilitiesObj?.onoff && !d.capabilitiesObj?.target_temperature && !t.cap) return setCap(d.id, 'onoff', !capv(d, 'onoff'));
       return;
     }
+    case 'gauge': return t.deviceId && openDetail({ type: 'device', deviceId: t.deviceId });
     case 'energy': return openDetail({ type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id });
     case 'solar': return openDetail({ type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id });
     case 'zone': {
@@ -2000,6 +2056,8 @@ function editAction(kind, id) {
   if (kind === 'right' && i < pg.tiles.length - 1) [pg.tiles[i + 1], pg.tiles[i]] = [pg.tiles[i], pg.tiles[i + 1]];
   if (kind === 'size') t.size = SIZES[(SIZES.indexOf(t.size || '1x1') + 1) % SIZES.length];
   if (kind === 'color') t.color = COLORS[(COLORS.indexOf(t.color || 'white') + 1) % COLORS.length];
+  if (kind === 'when') return openWhen(t);
+  if (kind === 'cfg') return tileConfig(t);
   saveDash(); renderHome();
 }
 function dashAction(kind) {
@@ -2030,13 +2088,14 @@ function openPicker() {
   const opt = (k, b, s) => `<button class="opt" data-pick="${k}"><b>${b}</b><span>${s}</span></button>`;
   openModal(`${sheetHead('Tegel toevoegen')}
     <div class="grp">Algemeen</div><div class="opt-grid">
-      ${opt('clock', '🕒 Klok', 'Tijd en datum')}${opt('weather', '⛅ Weer', 'Nu + 3 dagen')}</div>
+      ${opt('clock', '🕒 Klok', 'Tijd en datum')}${opt('weather', '⛅ Weer', 'Nu + 3 dagen')}
+      ${opt('heading', '🔤 Kop', 'Titel boven een groep tegels')}${opt('text', '📝 Tekstkaart', 'Eigen tekst, met Homey-variabelen')}</div>
     <div class="grp">Spotify</div><div class="opt-grid">
       ${opt('spotify', '🎵 Speler', 'Wat speelt er + bediening')}${opt('speaker', '🔊 Speaker', 'Volume en wisselen')}${opt('playlist', '📀 Playlist', 'Eén tik = afspelen')}</div>
     <div class="grp">Homey</div><div class="opt-grid">
       ${opt('lights', '💡 Lampen-overzicht', 'Alle ruimtes in één tegel, vegen = dimmen')}${opt('device', '🔌 Apparaat', 'Lamp, stekker, sensor, thermostaat')}${opt('zone', '🏠 Ruimte', 'Lampen van één ruimte, vegen = dimmen')}
       ${opt('mood', '✨ Sfeer', 'Sfeer activeren')}${opt('flow', '⚡ Flow', 'Flow starten')}
-      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}${opt('timeline', '🕘 Tijdlijn', 'Aanbellen, beweging, deuren, alarm, klaar-meldingen')}
+      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}${opt('timeline', '🕘 Tijdlijn', 'Aanbellen, beweging, deuren, alarm, klaar-meldingen')}${opt('gauge', '🎚️ Meter', 'Ronde meter voor een meetwaarde')}
       ${opt('energy', '⚡ Energiestroom', 'Zon → huis → net, vandaag')}${opt('solar', '☀️ Zonneprognose', 'Vandaag, morgen, beste moment')}</div>
     <div class="grp">Snel</div><div class="opt-grid">${opt('housepage', '🏡 Huis-pagina', 'Nieuwe pagina met energie, apparaten, alarm en deurbel')}
       ${opt('arrange', '💡 Verlichting indelen', 'Lampen-tegel hier + pagina met een tegel per ruimte')}</div>`);
@@ -2051,6 +2110,8 @@ async function pick(k) {
   if (k === 'close') return closeModal();
   if (k === 'menu') return openPicker();
   if (['clock', 'weather', 'spotify', 'speaker'].includes(k)) return addTile({ type: k });
+  if (k === 'heading') { const n = prompt('Tekst van de kop (bijvoorbeeld Woonkamer of Energie):', ''); if (!n) return; closeModal(); return addTile({ type: 'heading', text: n.trim(), size: '1x1' }); }
+  if (k === 'text') { if (homeyOn()) await loadVars(true); return textEditor(null); }
   if (k === 'playlist') {
     if (!isLoggedIn()) return toast('Koppel eerst Spotify', true);
     const r = await api('/me/playlists?limit=50');
@@ -2074,9 +2135,138 @@ async function pick(k) {
   if (k === 'mood') { const ms = Object.values(HY.moods || {});
     return pickList('Kies een sfeer', ms.length ? ms.map(m => ({ label: m.name, sub: zname(m.zone), val: { type: 'mood', moodId: m.id } })) : [{ grp: 'Geen sferen gevonden (of geen toegang via de API-sleutel)' }]); }
   if (k === 'flow') return pickList('Kies een flow', (HY.flows || []).sort((a, b) => a.name.localeCompare(b.name)).map(f => ({ label: f.name, sub: f.adv ? 'Advanced flow' : 'Flow', val: { type: 'flow', flowId: f.id, adv: f.adv } })));
+  if (k === 'gauge') return pickList('Meter: kies een apparaat', grouped(devs.filter(d => numericCaps(d).length), d => ({ label: d.name, sub: numericCaps(d).length + ' meetwaarden', val: { type: 'gaugedev', deviceId: d.id } })));
   if (k === 'chart') return pickList('Grafiek: kies een apparaat', grouped(devs.filter(d => numericCaps(d).length), d => ({ label: d.name, sub: numericCaps(d).length + ' meetwaarden', val: { type: 'chartdev', deviceId: d.id } })));
 }
+/* ---------- Tekstkaart: tekst met Homey-variabelen, zoals {Afval morgen} ---------- */
+const VARS = { list: {}, at: 0, err: null };
+async function loadVars(force) {
+  if (!homeyOn() || (!force && Date.now() - VARS.at < 60e3)) return;
+  VARS.at = Date.now();
+  try { VARS.list = await homey('/manager/logic/variable') || {}; VARS.err = null; } catch (e) { VARS.err = e.message; }
+  refreshTiles(t => t.type === 'text');
+}
+function fillVars(txt) {
+  return txt.replace(/\{([^}]+)\}/g, (m, name) => {
+    const v = Object.values(VARS.list).find(x => x.name.toLowerCase() === name.trim().toLowerCase());
+    if (!v) return VARS.at && !VARS.err ? '?' : '…';
+    return typeof v.value === 'boolean' ? (v.value ? 'ja' : 'nee') : typeof v.value === 'number' ? num(v.value, 2) : String(v.value ?? '');
+  });
+}
+const mdLite = txt => esc(txt).split('\n').map(l => l.startsWith('# ') ? `<div class="txt-h">${l.slice(2)}</div>` : l || '<br>')
+  .join('<br>').replace(/<\/div><br>/g, '</div>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+function textEditor(t) {
+  const vars = Object.values(VARS.list).sort((a, b) => a.name.localeCompare(b.name));
+  openModal(`${sheetHead(t ? 'Tekstkaart aanpassen' : 'Tekstkaart')}
+    <p class="sub">Schrijf je tekst. Zet een Homey-variabele tussen accolades, bijvoorbeeld <b>{Afval morgen}</b>; die vult zich vanzelf.
+      <b>**vet**</b> en een regel die met <b># </b> begint (kop) kan ook.</p>
+    <textarea id="txt" rows="6" style="width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid #dde0e5">${esc(t?.text || '# Vandaag\nAfval: {Afval morgen}')}</textarea>
+    ${vars.length ? `<div class="grp">Variabelen (tik om in te voegen)</div><div class="varchips">${vars.map(v => `<button class="varchip" data-var="${esc(v.name)}">${esc(v.name)}</button>`).join('')}</div>`
+      : `<p class="sub">${VARS.err ? 'Variabelen ophalen lukt niet: ' + esc(VARS.err) : 'Geen Homey-variabelen gevonden (Logica in de Homey-app).'}</p>`}
+    <div style="margin-top:14px"><button class="btn" id="txtsave">Opslaan</button></div>`);
+  document.querySelectorAll('[data-var]').forEach(b => b.onclick = e => { e.stopPropagation(); const ta = $('#txt'), ins = '{' + b.dataset.var + '}';
+    ta.setRangeText(ins, ta.selectionStart, ta.selectionEnd, 'end'); ta.focus(); });
+  $('#txtsave').onclick = e => { e.stopPropagation(); const v = $('#txt').value; if (!v.trim()) return toast('Vul een tekst in', true);
+    if (t) { t.text = v; saveDash(); closeModal(); renderHome(); } else addTile({ type: 'text', text: v }); };
+}
+const GAUGE_RANGE = { measure_power: [0, 3000], measure_temperature: [10, 30], measure_humidity: [0, 100], measure_co2: [400, 2000], measure_luminance: [0, 1000], measure_battery: [0, 100], measure_noise: [30, 90] };
+function gaugeRange(d, cap) {
+  const o = d.capabilitiesObj?.[cap] || {}, base = cap.split('.')[0];
+  return GAUGE_RANGE[base] || [o.min ?? 0, o.max ?? 100];
+}
+function askRange(def) {
+  const x = prompt('Bereik van de meter (laagste – hoogste):', def.join(' - ')); if (x == null) return null;
+  const m = x.replace(/,/g, '.').match(/(-?[\d.]+)\s*[-–]\s*(-?[\d.]+)/); if (!m || Number(m[1]) >= Number(m[2])) { toast('Bijvoorbeeld: 0 - 3000', true); return null; }
+  return [Number(m[1]), Number(m[2])];
+}
+async function tileConfig(t) {
+  if (t.type === 'heading') { const n = prompt('Tekst van de kop:', t.text || ''); if (n == null) return; t.text = n.trim() || 'Kop'; saveDash(); return renderHome(); }
+  if (t.type === 'text') { if (homeyOn()) await loadVars(true); return textEditor(t); }
+  if (t.type === 'gauge') { const r = askRange([t.min ?? 0, t.max ?? 100]); if (!r) return; [t.min, t.max] = r; saveDash(); return renderHome(); }
+}
+
+/* ---------- Voorwaarden: tegel alleen tonen als… ---------- */
+function isBusy(d) {
+  const k = kindOf(d);
+  if (k === 'lgwasher' || k === 'homeconnect') { const a = applianceInfo(d); return a.running || a.planned || (a.done && Date.now() - Date.parse(d.capabilitiesObj?.[capByPrefix(d, 'lg_washer_current_state') || 'bshc_string.progress']?.lastUpdated || 0) < 30 * 60e3); }
+  if (k === 'vacuum') return capv(d, 'vacuumcleaner_state') === 'cleaning';
+  if (d.capabilitiesObj?.measure_power) return (capv(d, 'measure_power') || 0) > 5;
+  return !!capv(d, 'onoff');
+}
+function whenOk(t) {
+  const w = t.when; if (!w) return true;
+  if (w.kind === 'time') { const d = new Date(), now = d.getHours() * 60 + d.getMinutes(), f = hm(w.from), to = hm(w.to); return f <= to ? now >= f && now < to : now >= f || now < to; }
+  if (w.kind === 'night') return isNight() === (w.value !== false);
+  if (!HY.devices) return true;                 // nog aan het laden: gewoon tonen
+  const d = dev(w.deviceId); if (!d) return true;
+  if (w.kind === 'busy') return isBusy(d);
+  const v = capv(d, w.cap);
+  if (w.op === 'eq') return v === w.value;
+  if (w.op === 'gt') return Number(v) > Number(w.value);
+  if (w.op === 'lt') return Number(v) < Number(w.value);
+  return true;
+}
+function whenText2(w) {
+  if (w.kind === 'time') return `${w.from}–${w.to}`;
+  if (w.kind === 'night') return w.value === false ? 'overdag' : "'s nachts";
+  const d = dev(w.deviceId), n = d?.name || 'apparaat';
+  if (w.kind === 'busy') return n + ' bezig';
+  const ct = d?.capabilitiesObj?.[w.cap]?.title || w.cap;
+  if (w.op === 'eq') return `${n}: ${typeof w.value === 'boolean' ? (w.value ? 'aan/ja' : 'uit/nee') : capTitle(d, w.cap, w.value)}`;
+  return `${n}: ${ct} ${w.op === 'gt' ? '>' : '<'} ${w.value}`;
+}
+let whenTid = null;
+function openWhen(t) {
+  whenTid = t.id;
+  const d = t.deviceId && dev(t.deviceId), opts = [{ label: 'Altijd tonen', sub: 'Geen voorwaarde', val: { type: 'when', when: null } }];
+  if (d && (['lgwasher', 'homeconnect', 'vacuum'].includes(kindOf(d)) || d.capabilitiesObj?.measure_power))
+    opts.push({ label: `Alleen als ${d.name} bezig is`, sub: 'En nog een half uur na klaar', val: { type: 'when', when: { kind: 'busy', deviceId: d.id } } });
+  opts.push({ label: 'Alleen op bepaalde tijden', sub: 'Bijvoorbeeld 18:00 – 23:00', val: { type: 'whentime' } },
+    { label: "Alleen 's nachts", sub: 'Volgens de tijden van de nachtmodus', val: { type: 'when', when: { kind: 'night', value: true } } },
+    { label: 'Alleen overdag', sub: 'Buiten de nachtmodus', val: { type: 'when', when: { kind: 'night', value: false } } });
+  if (HY.devices) opts.push({ label: 'Alleen als een apparaat…', sub: 'Aan/uit, een stand, of boven/onder een waarde', val: { type: 'whendev' } });
+  pickList('Wanneer tonen?', opts, 'close');
+}
+function whenSet(w) {
+  const t = findTile(whenTid); if (!t) return closeModal();
+  if (w) t.when = w; else delete t.when;
+  saveDash(); closeModal(); renderHome(); toast(w ? 'Voorwaarde ingesteld' : 'Tegel wordt altijd getoond');
+}
+function whenCapOpts(d) {
+  const out = [];
+  for (const [c, o] of Object.entries(d.capabilitiesObj || {})) {
+    if (o.getable === false) continue;
+    const title = o.title || c, type = o.type || (o.values ? 'enum' : typeof o.value);
+    if (type === 'boolean') out.push({ label: `${title} is aan / ja`, sub: 'Nu: ' + (o.value ? 'ja' : 'nee'), val: { type: 'when', when: { kind: 'cap', deviceId: d.id, cap: c, op: 'eq', value: true } } },
+      { label: `${title} is uit / nee`, sub: '', val: { type: 'when', when: { kind: 'cap', deviceId: d.id, cap: c, op: 'eq', value: false } } });
+    else if (type === 'enum' && o.values) o.values.forEach(x => out.push({ label: `${title}: ${x.title}`, sub: o.value === x.id ? 'Nu zo' : '', val: { type: 'when', when: { kind: 'cap', deviceId: d.id, cap: c, op: 'eq', value: x.id } } }));
+    else if (type === 'number') out.push({ label: `${title} hoger dan…`, sub: 'Nu: ' + fmtCap(d, c), val: { type: 'whennum', deviceId: d.id, cap: c, op: 'gt' } },
+      { label: `${title} lager dan…`, sub: '', val: { type: 'whennum', deviceId: d.id, cap: c, op: 'lt' } });
+  }
+  return out;
+}
 function pickVal(v) {
+  if (v.type === 'when') return whenSet(v.when);
+  if (v.type === 'gaugedev') { const d = dev(v.deviceId);
+    return pickList(`Meter: ${d.name}`, numericCaps(d).map(({ c, title }) => ({ label: title, sub: fmtCap(d, c), val: { type: 'gaugecap', deviceId: d.id, cap: c } })), 'gauge'); }
+  if (v.type === 'gaugecap') { const d = dev(v.deviceId), r = askRange(gaugeRange(d, v.cap)); if (!r) return;
+    return addTile({ type: 'gauge', deviceId: v.deviceId, cap: v.cap, min: r[0], max: r[1], reverse: /pvf|solar|zon/i.test(v.cap + d.name) }); }
+  if (v.type === 'whentime') {
+    const from = prompt('Tonen vanaf (uu:mm):', '18:00'); if (!from || !/^\d{1,2}:\d{2}$/.test(from.trim())) return;
+    const to = prompt('Tonen tot (uu:mm):', '23:00'); if (!to || !/^\d{1,2}:\d{2}$/.test(to.trim())) return;
+    return whenSet({ kind: 'time', from: from.trim().padStart(5, '0'), to: to.trim().padStart(5, '0') });
+  }
+  if (v.type === 'whendev') {
+    const zname = id => HY.zones?.[id]?.name || '';
+    return pickList('Voorwaarde: kies een apparaat', Object.values(HY.devices).filter(d => whenCapOpts(d).length)
+      .sort((a, b) => zname(a.zone).localeCompare(zname(b.zone)) || a.name.localeCompare(b.name))
+      .map(d => ({ label: d.name, sub: zname(d.zone), val: { type: 'whendev2', deviceId: d.id } })), 'close');
+  }
+  if (v.type === 'whendev2') { const d = dev(v.deviceId); return pickList('Voorwaarde: ' + d.name, whenCapOpts(d), 'close'); }
+  if (v.type === 'whennum') {
+    const x = prompt(`Waarde (${v.op === 'gt' ? 'hoger dan' : 'lager dan'}):`, ''); if (x == null || x.trim() === '' || isNaN(Number(x.replace(',', '.')))) return;
+    return whenSet({ kind: 'cap', deviceId: v.deviceId, cap: v.cap, op: v.op, value: Number(x.replace(',', '.')) });
+  }
   if (v.type === 'chartdev') {
     const d = dev(v.deviceId);
     return pickList(`Grafiek: ${d.name}`, numericCaps(d).map(({ c, title }) => ({ label: title, sub: fmtCap(d, c), val: { type: 'chart', deviceId: d.id, cap: c, size: '2x1' } })), 'chart');
@@ -2596,6 +2786,8 @@ async function handlePair() {
   if (Array.isArray(o.d?.pages)) { dash = o.d; dash.auto = true; saveDash(); }
   toast(o.s.clientId && !LS.get('refresh') ? 'Gekoppeld! Log nog één keer in bij Spotify.' : 'Gekoppeld!');
 }
+
+setInterval(() => { if (state.view === 'home' && !state.edit) refreshTiles(t => t.when && (t.when.kind === 'time' || t.when.kind === 'night' || t.when.kind === 'busy')); }, 30e3);
 
 /* ---------- Nachtmodus en klokscherm ---------- */
 const NIGHT = { on: null, saver: false, idleAt: Date.now(), bright: null, moved: 0 };
