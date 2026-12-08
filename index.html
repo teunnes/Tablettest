@@ -334,7 +334,6 @@
   .t-spotify { justify-content: space-between; gap: 8px; }
   .ts-head { display: flex; gap: 12px; align-items: center; min-width: 0; }
   .ws-art { width: 68px; height: 68px; flex: none; border-radius: 10px; background: #e3e5e9 center/cover; }
-  .s-2x2 .ws-art, .s-1x2 .ws-art { width: 120px; height: 120px; }
   .ts-t { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ts-s { color: #6b717a; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ts-d { display: inline-flex; align-items: center; gap: 4px; color: #2f6fe4; font-size: 12px; margin-top: 2px; }
@@ -357,19 +356,53 @@
   .ts-vol .vnote { display: flex; align-items: center; gap: 6px; min-width: 0; } .ts-vol .vnote span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ts-vol .vnote svg { width: 18px; height: 18px; flex: none; opacity: .6; }
   .t-spotify .ts-vol button.vpick { width: auto; white-space: nowrap; padding: 0 12px; font-size: 13px; font-weight: 600; color: #15171a; }
-  .s-1x1 .ts-vol .vtrack { display: none; } .s-1x1 .ts-vol .vmid { justify-content: center; }
   .tile2.colored .ts-vol button { background: rgba(255,255,255,.18); color: #fff; }
   .t-spotify.loading .ws-art, .t-spotify.loading .ts-t { opacity: .45; transition: opacity .2s; }
-  .s-1x1.t-spotify { padding: 14px 16px; gap: 6px; justify-content: space-between; }
-  .s-1x1.t-spotify .ws-art { width: 48px; height: 48px; border-radius: 8px; }
-  .s-1x1.t-spotify .ts-d { display: none; }
-  .s-1x1.t-spotify .ts-t { font-size: 16px; } .s-1x1.t-spotify .ts-s { font-size: 13px; }
-  .s-1x1 .ts-ctl button { width: 42px; height: 42px; } .s-1x1 .ts-ctl button.play { width: 48px; height: 48px; }
-  .s-1x1 .ts-ctl button svg { width: 20px; height: 20px; }
-  .s-1x1 .ts-vol button { height: 34px; width: 42px; }
   .ts-ctl button svg { width: 22px; height: 22px; }
   .ts-ctl button.play { width: 58px; height: 58px; background: #15171a; color: #fff; }
   .tile2.colored .ts-ctl button.play { background: #fff; color: #000; }
+
+  /* Spotify-widget schaalt mee met de grootte van de tegel (container queries) */
+  .t-spotify { container-type: size; padding: clamp(12px, 2.2vh, 18px) clamp(14px, 1.6vw, 18px); }
+  .tsw { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: clamp(4px, 3cqh, 14px); }
+  .ts-txt { min-width: 0; }
+  .t-spotify .ws-art { width: clamp(44px, 30cqh, 200px); height: clamp(44px, 30cqh, 200px); border-radius: clamp(8px, 4cqh, 14px); }
+  .t-spotify .ts-t { font-size: clamp(15px, min(5.6cqw, 10cqh), 26px); }
+  .t-spotify .ts-s { font-size: clamp(12px, min(4.2cqw, 7.5cqh), 18px); }
+  .t-spotify .ts-ctl button { width: clamp(38px, 24cqh, 64px); height: clamp(38px, 24cqh, 64px); }
+  .t-spotify .ts-ctl button svg { width: clamp(20px, 12cqh, 30px); height: clamp(20px, 12cqh, 30px); }
+  .t-spotify .ts-ctl button.play { width: clamp(44px, 30cqh, 80px); height: clamp(44px, 30cqh, 80px); }
+  .t-spotify .ts-vol button { width: clamp(40px, 14cqw, 64px); height: clamp(32px, 20cqh, 52px); }
+  .t-spotify .ts-vol button svg { width: clamp(18px, 10cqh, 26px); height: clamp(18px, 10cqh, 26px); }
+  .t-spotify .ts-vol .vv { font-size: clamp(14px, 9cqh, 20px); }
+  @container (max-height: 230px) { .ts-d { display: none; } }
+  @container (max-width: 330px) { .ts-vol .vtrack { display: none; } .ts-vol .vmid { justify-content: center; } }
+  /* Breed (2x1): hoes links over de volle hoogte, rest ernaast */
+  @container (min-aspect-ratio: 9/4) and (min-width: 440px) {
+    .tsw { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+      grid-template-areas: "art txt txt" "art bar bar" "art ctl vol"; column-gap: clamp(14px, 4cqw, 24px); row-gap: 8px; align-items: center; }
+    .ts-head { display: contents; }
+    .t-spotify .ws-art { grid-area: art; width: 100cqh; height: 100cqh; }
+    .ts-txt { grid-area: txt; } .ws-bar { grid-area: bar; } .ts-ctl { grid-area: ctl; } .ts-vol { grid-area: vol; }
+    .t-spotify .ts-ctl button { width: clamp(38px, 28cqh, 60px); height: clamp(38px, 28cqh, 60px); }
+    .t-spotify .ts-ctl button.play { width: clamp(44px, 34cqh, 72px); height: clamp(44px, 34cqh, 72px); }
+    .t-spotify .ts-t { font-size: clamp(16px, 13cqh, 26px); } .t-spotify .ts-s { font-size: clamp(12px, 9cqh, 18px); }
+  }
+  /* Hoog (1x2): grote hoes bovenaan */
+  @container (max-aspect-ratio: 1/1) and (min-height: 300px) {
+    .ts-head { flex-direction: column; align-items: flex-start; }
+    .t-spotify .ws-art { width: min(100cqw, 34cqh); height: min(100cqw, 34cqh); align-self: center; }
+    .ts-txt { width: 100%; }
+    .t-spotify .ts-ctl button { width: clamp(38px, 14cqh, 56px); height: clamp(38px, 14cqh, 56px); }
+    .t-spotify .ts-ctl button.play { width: clamp(44px, 18cqh, 68px); height: clamp(44px, 18cqh, 68px); }
+    .t-spotify .ts-vol button { height: clamp(32px, 11cqh, 46px); }
+    .t-spotify .ts-vol .vv { font-size: clamp(14px, 5cqh, 20px); }
+  }
+  /* Groot (2x2): hoes groter naast de titel */
+  @container (min-width: 440px) and (min-height: 300px) and (max-aspect-ratio: 9/4) {
+    .t-spotify .ws-art { width: 38cqh; height: 38cqh; }
+    .t-spotify .ts-t { font-size: clamp(18px, 7cqh, 30px); } .t-spotify .ts-s { font-size: clamp(13px, 4.5cqh, 20px); }
+  }
   .ts-ctl button.play svg { width: 26px; height: 26px; }
   .ts-ctl button:active { transform: scale(.92); }
   .ts-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
@@ -1306,8 +1339,8 @@ function spotifyHTML() {
   if (!it) return `<div class="ts-empty"><b>Er speelt niets</b><span class="muted">Tik op een playlist om te beginnen.</span></div>
       <div class="ts-ctl"><span></span><button data-act="toggle" class="play" aria-label="Afspelen">${I.play}</button><span></span></div>`;
   const art = img(it.album?.images || it.images, 300);
-  return `<div class="ts-head"><div class="ws-art" ${bg(art)}></div>
-      <div style="min-width:0"><div class="ts-t">${esc(it.name)}</div><div class="ts-s">${esc(it.type === 'episode' ? it.show?.name : artists(it.artists))}</div>
+  return `<div class="tsw"><div class="ts-head"><div class="ws-art" ${bg(art)}></div>
+      <div class="ts-txt"><div class="ts-t">${esc(it.name)}</div><div class="ts-s">${esc(it.type === 'episode' ? it.show?.name : artists(it.artists))}</div>
       <div class="ts-d">${I.speaker}${esc(p.device?.name || '')}</div></div></div>
     <div class="ws-bar"><i class="wsbar"></i></div>
     <div class="ts-ctl">
@@ -1319,7 +1352,7 @@ function spotifyHTML() {
       <div class="vmid"><span class="vv">${p.device.volume_percent}%</span><div class="vtrack"><i style="width:${p.device.volume_percent}%"></i></div></div>
       <button data-vol="1" aria-label="1% harder">${I.volUp}</button></div>` : p.device ? `<div class="ts-vol off">
       <span class="vnote">${I.volDown}<span>Volume regel je op dit toestel zelf</span></span>
-      <button class="vpick" data-go="devices">Speaker kiezen</button></div>` : ''}`;
+      <button class="vpick" data-go="devices">Speaker kiezen</button></div>` : ''}</div>`;
 }
 function speakerHTML() {
   const d = state.player?.device;
@@ -2098,7 +2131,9 @@ async function renderDetail() {
 
 function renderSettings() {
   const pl = place(), back = isLoggedIn() ? '' : `<button class="back" data-go="home">${I.back} Terug naar Home</button>`;
+  const scr = `${innerWidth} × ${innerHeight} (schaal ${+devicePixelRatio.toFixed(2)})`;
   $('#main').innerHTML = `<div class="setup">${back}<h2>Instellingen</h2>
+    <p class="sub">Schermruimte voor het paneel: <b>${scr}</b>. ${innerWidth > 900 ? 'Tegels in 4 kolommen, passend op één scherm.' : 'Smal scherm: tegels in 2 kolommen, je scrolt. Zet in Fully Kiosk de schaal lager voor 4 kolommen.'}</p>
     <h3>Homey</h3>
     <p class="sub">Maak in de Homey-app een sleutel: <b>Instellingen → API-sleutels → Nieuwe API-sleutel</b>. Geef hem rechten voor
       apparaten, zones, sferen, flows, gebruikers en Insights. Plak hem alleen hier, in dit paneel (niet in een chat of mail).</p>
