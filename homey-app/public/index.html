@@ -597,6 +597,8 @@
     .btn:disabled { opacity: .4; pointer-events: none; }
   .t-waste .w-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
   .w-row { display: flex; align-items: center; gap: 12px; } .w-row .bin { width: 40px; height: 40px; flex: none; } .w-row b { display: block; font-size: 19px; } .w-row span { font-size: 13px; color: #6b717a; }
+  .t-waste .w-compact { gap: 6px; margin-top: 8px; } .w-compact .w-row { gap: 10px; } .w-compact .w-row .bin { width: 28px; height: 28px; }
+  .w-compact .w-row > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .w-compact .w-row b { font-size: 16px; white-space: nowrap; } .w-compact .w-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tile2.colored .w-row span { color: rgba(255,255,255,.8); } .w-none { font-size: 16px; font-weight: 600; } .w-none span { font-weight: 400; font-size: 14px; }
   .t-add { align-items: center; justify-content: center; border: 2px dashed #b9bec6; background: transparent; color: #7b818a; font-size: 18px; font-weight: 600; cursor: pointer; box-shadow: none; }
 
@@ -2018,9 +2020,9 @@ TILE.waste = (t) => {
   const W = wasteFor(cal);
   const head = `<div class="muted" style="font-weight:600">Afval${WASTE.cals.length > 1 ? ' · ' + esc(cal) : ''}</div>`;
   if (W.upcoming) {
-    const max = Math.max(1, tileSize(t)[1] * 2 - 1);
+    const [w, h] = tileSize(t), max = h === 1 ? 3 : h * 4 - 1;
     const list = W.upcoming.slice(0, max).map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${esc(wasteDay(w.start))}${/^(vandaag|morgen)$/.test(wasteDay(w.start)) ? ' aan de straat' : ''}</span></div></div>`).join('');
-    return head + `<div class="w-list">${list || '<div class="w-none">Geen ophaaldagen gevonden</div>'}</div>`;
+    return head + `<div class="w-list${h === 1 ? ' w-compact' : ''}">${list || '<div class="w-none">Geen ophaaldagen gevonden</div>'}</div>`;
   }
   const row = (when, list) => list.map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${when}</span></div></div>`).join('');
   const body = row('vandaag aan de straat', W.today) + row('morgen aan de straat', W.tomorrow);
