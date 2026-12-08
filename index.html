@@ -597,6 +597,15 @@
     .btn:disabled { opacity: .4; pointer-events: none; }
   .t-waste .w-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
   .w-row { display: flex; align-items: center; gap: 12px; } .w-row .bin { width: 40px; height: 40px; flex: none; } .w-row b { display: block; font-size: 19px; } .w-row span { font-size: 13px; color: #6b717a; }
+  .w-due { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: #fff3e6; color: #9a3412; font-weight: 600; font-size: 14px; }
+  .w-due button { margin-left: auto; border: 0; border-radius: 999px; padding: 6px 12px; background: #ea580c; color: #fff; font-weight: 700; font-size: 14px; }
+  .w-due.done { background: #e9f8ee; color: #166534; } body.night .w-due { background: rgba(234,88,12,.18); color: #fdba74; } body.night .w-due.done { background: rgba(22,163,74,.18); color: #86efac; }
+  .ehist { margin: 4px 0 16px; } .ehist .seg { margin: 6px 0 10px; } .ehist svg { width: 100%; height: 150px; display: block; }
+  .ehist .etot { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; margin-top: 8px; } .ehist .etot b { font-size: 16px; }
+  .boost { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -4px 0 14px; font-size: 15px; } .boost button { border: 0; border-radius: 999px; padding: 8px 14px; background: rgba(234,88,12,.12); color: #c2410c; font-weight: 700; font-size: 15px; }
+  .boost.on { color: #c2410c; font-weight: 600; }
+  .morning h2 { margin: 0; font-size: 30px; font-weight: 600; } .morning .m-sec { margin-top: 16px; } .morning .m-sec > .muted { font-weight: 600; margin-bottom: 6px; }
+  .morning .m-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 17px; } .morning .m-row .bin { width: 28px; height: 28px; flex: none; } .morning .m-wx { font-size: 18px; }
   .t-waste .w-compact { gap: 6px; margin-top: 8px; } .w-compact .w-row { gap: 10px; } .w-compact .w-row .bin { width: 28px; height: 28px; }
   .w-compact .w-row > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .w-compact .w-row b { font-size: 16px; white-space: nowrap; } .w-compact .w-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tile2.colored .w-row span { color: rgba(255,255,255,.8); } .w-none { font-size: 16px; font-weight: 600; } .w-none span { font-weight: 400; font-size: 14px; }
@@ -682,7 +691,7 @@ const LS = {
 /* App-modus: dit paneel wordt aangeboden door de Homey-app "Tablet Dashboard" (zie map homey-app).
    Dan praat de app met Homey en Spotify; indeling en instellingen staan centraal in de app. */
 const APP = window.HOMEY_APP || null;
-const SHARED_KEYS = ['preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'saverMin', 'saverNight'];
+const SHARED_KEYS = ['preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'saverMin', 'saverNight', 'morningOn'];
 if (APP) {
   const st = APP.store || {};
   if (st.dash) LS.set('dash', JSON.stringify(st.dash));
@@ -1264,7 +1273,9 @@ function renderSheet(open) {
       body += `<div class="thermo-big"><div><div class="muted">Nu</div><b>${fmtCap(d, 'measure_temperature')}</b></div>
         <div class="stepper"><button data-did="${d.id}" data-tstep="-0.5" aria-label="Lager">−</button><b>${tg != null ? Number(tg).toLocaleString('nl-NL') : '–'}°</b>
         <button data-did="${d.id}" data-tstep="0.5" aria-label="Hoger">+</button></div></div>`;
+      if (c.measure_temperature && d.class === 'thermostat') body += boostHTML(d);
     }
+    if (c['meter_power.imported']) body += energyHistHTML(d, s.eh || 'd');
     const skip = new Set(['onoff', 'dim', 'light_hue', 'light_saturation', 'light_temperature', 'light_mode', 'target_temperature', ...(c.target_temperature ? ['measure_temperature'] : [])]);
     const rows = Object.entries(c).filter(([k, o]) => !skip.has(k) && o.value != null && (o.getable !== false))
       .map(([k, o]) => {
@@ -1290,6 +1301,99 @@ function renderSheet(open) {
   openModal(html);
   const sh = $('#modal .sheet'); sh.classList.add('detail'); sh.dataset.key = key; sh._html = html;
 }
+/* ---------- Energie-historie: verbruik en teruglevering per dag of week, met kosten ---------- */
+const EH = {};   // per meter: { at, imp: [{t, v}], exp, gas, err }
+async function loadEnergyHist(id) {
+  EH[id] = { ...(EH[id] || {}), at: Date.now() };
+  const get = async cap => { try { const r = await homey(`/manager/insights/log/homey:device:${id}/${cap}/entry?resolution=last31Days`);
+    return (Array.isArray(r) ? r : r?.values || []).filter(x => x.v != null).map(x => ({ t: new Date(x.t), v: x.v })); } catch { return []; } };
+  const d = dev(id), has = c => d?.capabilitiesObj?.[c];
+  const [imp, exp, gas] = await Promise.all([get('meter_power.imported'), has('meter_power.exported') ? get('meter_power.exported') : [], has('meter_gas') ? get('meter_gas') : []]);
+  EH[id] = { at: Date.now(), imp, exp, gas, err: imp.length ? null : 'Nog geen meetgegevens in Insights' };
+  if (state.sheet?.id === id) renderSheet();
+}
+// Tellerstand → verbruik per dag: stand aan het begin van de volgende dag min die van deze dag (vandaag: de huidige stand)
+function perDay(pts, nowVal, days) {
+  if (!pts.length) return [];
+  const start = day => { const p = pts.find(x => x.t >= day); return p ? p.v : null; };
+  const out = [], today = new Date(); today.setHours(0, 0, 0, 0);
+  for (let i = days - 1; i >= 0; i--) {
+    const a = new Date(today); a.setDate(a.getDate() - i); const b = new Date(a); b.setDate(b.getDate() + 1);
+    const va = a < pts[0].t ? null : start(a), vb = i === 0 ? (nowVal ?? pts[pts.length - 1].v) : start(b);
+    out.push({ d: a, v: va != null && vb != null ? Math.max(0, vb - va) : null });
+  }
+  return out;
+}
+function perWeek(daily) {
+  const m = new Map();
+  for (const x of daily) { const w = new Date(x.d); w.setDate(w.getDate() - ((w.getDay() + 6) % 7)); const k = w.getTime();
+    const e = m.get(k) || { d: w, v: null }; if (x.v != null) e.v = (e.v || 0) + x.v; m.set(k, e); }
+  return [...m.values()];
+}
+const weekNo = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - n + 3);
+  const f = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - f) / 864e5 - 3 + ((f.getUTCDay() + 6) % 7)) / 7); };
+const eur = v => '€ ' + v.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function energyHistHTML(d, mode) {
+  const h = EH[d.id];
+  if (!h || (!h.imp && Date.now() - h.at > 5e3)) { if (!h) loadEnergyHist(d.id); }
+  else if (Date.now() - h.at > 10 * 60e3) loadEnergyHist(d.id);
+  const seg = `<div class="seg"><button data-eh="d" aria-pressed="${mode === 'd'}">Per dag</button><button data-eh="w" aria-pressed="${mode === 'w'}">Per week</button></div>`;
+  if (!h?.imp) return `<div class="ehist"><div class="muted" style="font-weight:600">Verbruik</div>${seg}<div class="muted">Laden…</div></div>`;
+  if (h.err) return `<div class="ehist"><div class="muted" style="font-weight:600">Verbruik</div><div class="muted">${esc(h.err)}</div></div>`;
+  const c = d.capabilitiesObj, days = 31;
+  const di = perDay(h.imp, c['meter_power.imported']?.value, days), de = perDay(h.exp, c['meter_power.exported']?.value, days), dg = perDay(h.gas, c.meter_gas?.value, days);
+  let I2 = di, E2 = de, G2 = dg;
+  if (mode === 'w') { I2 = perWeek(di); E2 = perWeek(de); G2 = perWeek(dg); }
+  // alleen perioden met gegevens, max. 14 dagen of 5 weken
+  const first = I2.findIndex(x => x.v != null), n = mode === 'w' ? 5 : 14, from = Math.max(first < 0 ? 0 : first, I2.length - n);
+  I2 = I2.slice(from); E2 = E2.slice(from); G2 = G2.slice(from);
+  const max = Math.max(0.1, ...I2.map(x => x.v || 0), ...E2.map(x => x.v || 0));
+  const W = 600, H = 150, base = E2.some(x => x.v) ? 100 : 128, up = base - 6, dn = H - 22 - base, bw = W / I2.length;
+  const bars = I2.map((x, i) => { const e = E2[i]?.v || 0, hi = (x.v || 0) / max * up, he = e / max * Math.max(dn, 0), X = i * bw + bw * .18, w = bw * .64;
+    const lab = mode === 'w' ? 'wk ' + weekNo(x.d) : x.d.toLocaleDateString('nl-NL', { weekday: 'short' }).slice(0, 2) + ' ' + x.d.getDate();
+    return `<rect x="${X.toFixed(1)}" y="${(base - hi).toFixed(1)}" width="${w.toFixed(1)}" height="${hi.toFixed(1)}" rx="3" fill="#f59e0b"/>`
+      + (he ? `<rect x="${X.toFixed(1)}" y="${base}" width="${w.toFixed(1)}" height="${he.toFixed(1)}" rx="3" fill="#22c55e"/>` : '')
+      + (I2.length <= 16 ? `<text x="${(X + w / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="${mode === 'w' ? 14 : 12}" fill="currentColor" opacity=".6">${lab}</text>` : ''); }).join('');
+  const sum = a => a.reduce((t, x) => t + (x.v || 0), 0), si = sum(I2), se = sum(E2), sg = sum(G2), pr = dash.prices || {};
+  const cost = pr.imp != null ? si * pr.imp - se * (pr.exp || 0) + sg * (pr.gas || 0) : null;
+  const tot = `<div class="etot"><span><b style="color:#d97706">${num(si)} kWh</b> stroom</span>${se ? `<span><b style="color:#16a34a">${num(se)} kWh</b> terug</span>` : ''}${G2.some(x => x.v) ? `<span><b>${num(sg)} m³</b> gas</span>` : ''}
+    ${cost != null ? `<span><b>${eur(cost)}</b> ${cost < 0 ? 'opbrengst' : 'kosten'}</span>` : ''}<button class="tb sm" data-eprices style="margin-left:auto">${cost != null ? 'Prijzen' : 'Prijzen instellen'}</button></div>`;
+  return `<div class="ehist"><div class="muted" style="font-weight:600">Verbruik · ${mode === 'w' ? 'per week' : 'per dag'}</div>${seg}
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Verbruik per ${mode === 'w' ? 'week' : 'dag'}"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="currentColor" opacity=".15"/>${bars}</svg>${tot}</div>`;
+}
+function energyPrices() {
+  const pr = dash.prices || {}, ask = (q, v) => { const n = prompt(q, v != null ? String(v).replace('.', ',') : ''); if (n == null) return undefined; const x = Number(n.replace(',', '.')); return n.trim() === '' ? null : isNaN(x) ? undefined : x; };
+  const imp = ask('Stroomprijs per kWh in euro (inclusief belasting), bijvoorbeeld 0,28:', pr.imp); if (imp === undefined) return;
+  const exp = ask('Vergoeding per teruggeleverde kWh in euro (leeg = 0):', pr.exp); if (exp === undefined) return;
+  const gas = ask('Gasprijs per m³ in euro (leeg = 0):', pr.gas); if (gas === undefined) return;
+  dash.prices = imp == null ? null : { imp, exp: exp || 0, gas: gas || 0 }; saveDash(); renderSheet();
+}
+
+/* ---------- Thermostaat: tijdelijk warmer, daarna terug naar wat het was ---------- */
+const boostGet = () => { try { return JSON.parse(LS.get('boost') || 'null'); } catch { return null; } };
+function boostHTML(d) {
+  const b = boostGet(), temp = dash.boostTemp ?? 19;
+  if (b && b.id === d.id) return `<div class="boost on">🔥 Warmer tot ${new Date(b.until).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}, daarna terug naar ${num(b.prev)}°
+    <button data-boost-stop>Nu stoppen</button></div>`;
+  return `<div class="boost">Tijdelijk warmer (${num(temp)}°): <button data-boost="60" data-did="${d.id}">1 uur</button><button data-boost="120" data-did="${d.id}">2 uur</button>
+    <button data-boost-temp style="background:transparent;color:inherit;font-weight:500;padding:8px 6px" aria-label="Temperatuur kiezen">⚙︎</button></div>`;
+}
+async function boostStart(id, min) {
+  const d = dev(id); if (!d) return; const cur = capv(d, 'target_temperature'), temp = dash.boostTemp ?? 19;
+  if (cur >= temp) return toast(`De thermostaat staat al op ${num(cur)}°`);
+  LS.set('boost', JSON.stringify({ id, prev: cur, temp, until: Date.now() + min * 60e3 }));
+  await setCap(id, 'target_temperature', temp); toast(`${min / 60} uur warmer: ${num(temp)}°`); renderSheet();
+}
+async function boostStop(now) {
+  const b = boostGet(); if (!b) return; LS.del('boost');
+  const d = dev(b.id);
+  // Alleen terugzetten als niemand (of geen flow) de thermostaat intussen anders heeft gezet
+  if (d && capv(d, 'target_temperature') === b.temp) await setCap(b.id, 'target_temperature', b.prev);
+  if (now) toast('Terug naar ' + num(b.prev) + '°');
+  renderSheet();
+}
+function boostCheck() { const b = boostGet(); if (b && Date.now() >= b.until && HY.devices) boostStop(false); }
+
 async function loadSheetChart(id, cap) {
   const key = 'sheet:' + id + cap; HY.charts[key] = { values: [] };
   try { const r = await homey(`/manager/insights/log/homey:device:${id}/${cap}/entry?resolution=last24Hours`); HY.charts[key] = { values: Array.isArray(r) ? r : r?.values || [] }; }
@@ -1983,7 +2087,7 @@ async function loadWaste(force) {
     WASTE.events = await loadCalEvents().catch(() => null);
     WASTE.tokens = all; WASTE.allCals = cals; WASTE.cals = waste.length ? waste : cals; WASTE.err = WASTE.cals.length ? null : 'geen afvalkalender gevonden';
   } catch (e) { WASTE.err = e.message; }
-  refreshTiles(t => t.type === 'waste');
+  refreshTiles(t => t.type === 'waste'); renderAlerts();
 }
 const tokId = x => String(x.id || x.uri || '');
 // De gekozen agenda van een tegel; bij één afvalagenda die, bij meerdere moet je kiezen
@@ -2001,6 +2105,36 @@ function wasteDay(d) {
   const a = new Date(d); a.setHours(0, 0, 0, 0); const n = new Date(); n.setHours(0, 0, 0, 0);
   const diff = Math.round((a - n) / 864e5);
   return diff === 0 ? 'vandaag' : diff === 1 ? 'morgen' : diff < 7 ? a.toLocaleDateString('nl-NL', { weekday: 'long' }) : a.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+// Afval afvinken: de avond ervoor (vanaf 16:00) en de ochtend zelf (tot 9:00) vraagt het dashboard om de container buiten te zetten.
+// "Buiten gezet" staat in de Homey-variabele "Afval buitengezet" (gedeeld met alle tablets en de herinneringsflow van 21:00).
+const wasteVar = () => Object.values(VARS.list || {}).find(v => v.type === 'boolean' && /^afval\s*buiten/i.test(v.name || ''));
+function wasteMainCal() {
+  for (const p of dash.pages) for (const t of p.tiles) if (t.type === 'waste') { const c = wasteCal(t); if (c) return c; }
+  return WASTE.cals.length === 1 ? WASTE.cals[0] : null;
+}
+function wasteDue() {
+  if (!WASTE.at || WASTE.err) return null;
+  const cal = wasteMainCal(); if (!cal) return null;
+  const W = wasteFor(cal), h = new Date().getHours(), on = day => W.upcoming ? W.upcoming.filter(w => wasteDay(w.start) === day) : day === 'morgen' ? W.tomorrow : W.today;
+  const when = h >= 16 ? 'morgen' : h < 9 ? 'vandaag' : null; if (!when) return null;
+  const items = on(when); if (!items.length) return null;
+  const v = wasteVar(), day = new Date().toDateString();
+  return { items, when, names: [...new Set(items.map(w => w.name))].join(' + '), done: v ? !!v.value : LS.get('wasteDone') === day, varId: v?.id };
+}
+async function wasteDone(val = true) {
+  const due = wasteDue(); if (!due) return;
+  try {
+    if (due.varId) { await homey(`/manager/logic/variable/${due.varId}`, { method: 'PUT', body: { value: val } }); VARS.list[due.varId].value = val; }
+    else if (val) LS.set('wasteDone', new Date().toDateString()); else LS.del('wasteDone');
+    toast(val ? `Afgevinkt: ${due.names} staat buiten` : 'Afvinken ongedaan gemaakt');
+  } catch (e) { toast('Afvinken lukt niet: ' + e.message, true); }
+  renderAlerts(); refreshTiles(t => t.type === 'waste');
+}
+function wasteDueHTML() {
+  const d = wasteDue(); if (!d) return '';
+  return d.done ? `<div class="w-due done">✓ ${esc(d.names)} staat buiten<button data-waste-done="0" style="background:transparent;color:inherit;font-weight:600">Ongedaan</button></div>`
+    : `<div class="w-due">🗑 ${esc(d.names)} ${d.when === 'morgen' ? 'vanavond' : 'nu'} buiten zetten<button data-waste-done="1">Staat buiten ✓</button></div>`;
 }
 function openWaste(t) {
   const cal = wasteCal(t); if (!cal) return;
@@ -2022,6 +2156,8 @@ TILE.waste = (t) => {
   if (W.upcoming) {
     const [w, h] = tileSize(t), max = h === 1 ? 3 : h * 4 - 1;
     const list = W.upcoming.slice(0, max).map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${esc(wasteDay(w.start))}${/^(vandaag|morgen)$/.test(wasteDay(w.start)) ? ' aan de straat' : ''}</span></div></div>`).join('');
+    const due = wasteDueHTML();
+    if (due) return head + due + `<div class="w-list w-compact">${W.upcoming.slice(0, Math.max(1, max - 1)).map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${esc(wasteDay(w.start))}</span></div></div>`).join('')}</div>`;
     return head + `<div class="w-list${h === 1 ? ' w-compact' : ''}">${list || '<div class="w-none">Geen ophaaldagen gevonden</div>'}</div>`;
   }
   const row = (when, list) => list.map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${when}</span></div></div>`).join('');
@@ -2098,7 +2234,9 @@ function renderAlerts() {
   const el = $('#alerts'); if (!el) return;
   const list = HY.devices ? computeAlerts() : [];
   const seen = renderAlerts.seen || (renderAlerts.seen = new Set());
-  const html = FLOW.messages.filter(m => m.mode !== 'popup' || FLOW.seenPopup.has(m.id)).map(m => `<span class="chip fm fm-${esc(m.color)}${seen.has(m.id) ? '' : ' new'}"><button class="chip-main" data-fm="${esc(m.id)}">${FM_ICON[m.icon] || 'ℹ️'} ${esc(m.text)}</button><button class="chip-x" data-fm-x="${esc(m.id)}" aria-label="Wegtikken">✕</button></span>`).join('')
+  const wd = typeof wasteDue === 'function' ? wasteDue() : null;
+  const html = (wd && !wd.done ? `<span class="chip fm fm-orange"><button class="chip-main" data-waste-done="1">🗑 ${esc(wd.names)} buiten zetten · tik als het buiten staat ✓</button></span>` : '')
+    + FLOW.messages.filter(m => m.mode !== 'popup' || FLOW.seenPopup.has(m.id)).map(m => `<span class="chip fm fm-${esc(m.color)}${seen.has(m.id) ? '' : ' new'}"><button class="chip-main" data-fm="${esc(m.id)}">${FM_ICON[m.icon] || 'ℹ️'} ${esc(m.text)}</button><button class="chip-x" data-fm-x="${esc(m.id)}" aria-label="Wegtikken">✕</button></span>`).join('')
     + list.map(a => `<span class="chip lv-${a.level}${seen.has(a.key) ? '' : ' new'}"><button class="chip-main" data-alert-dev="${a.devId}">${esc(a.text)}</button>${a.level !== 'bad' ? `<button class="chip-x" data-alert-x="${esc(a.key)}" aria-label="Verbergen">✕</button>` : ''}</span>`).join('');
   const cmp = html.replace(/ new"/g, '"');
   if (el._h === cmp) return;
@@ -2179,6 +2317,14 @@ function flowDo(m) {
   if (m.do === 'reload') setTimeout(() => location.reload(), Math.random() * 3000);
 }
 document.addEventListener('click', e => {
+  const wd = e.target.closest('[data-waste-done]'); if (wd) { e.stopPropagation(); return wasteDone(wd.dataset.wasteDone === '1'); }
+  const eh = e.target.closest('[data-eh]'); if (eh) { e.stopPropagation(); if (state.sheet) { state.sheet.eh = eh.dataset.eh; renderSheet(); } return; }
+  if (e.target.closest('[data-eprices]')) { e.stopPropagation(); return energyPrices(); }
+  const bo = e.target.closest('[data-boost]'); if (bo) { e.stopPropagation(); return boostStart(bo.dataset.did, Number(bo.dataset.boost)); }
+  if (e.target.closest('[data-boost-stop]')) { e.stopPropagation(); return boostStop(true); }
+  if (e.target.closest('[data-boost-temp]')) { e.stopPropagation(); const n = prompt('Naar welke temperatuur moet "warmer" de thermostaat zetten?', String(dash.boostTemp ?? 19));
+    const v = Number(String(n || '').replace(',', '.')); if (n != null && v >= 10 && v <= 28) { dash.boostTemp = v; saveDash(); renderSheet(); } return; }
+  if (e.target.closest('[data-morning-off]')) { e.stopPropagation(); LS.set('morningOn', 'off'); closeModal(); return toast('Ochtendscherm uit. Aanzetten kan via Instellingen.'); }
   const x = e.target.closest('[data-fm-x]'); if (x) { e.stopPropagation(); return dismissFlow(x.dataset.fmX); }
   const k = e.target.closest('[data-fm-keep]'); if (k) { e.stopPropagation(); $('#fmpop')?.remove(); return renderAlerts(); }
   const c = e.target.closest('[data-fm]'); if (c) { e.stopPropagation(); const msg = FLOW.messages.find(m => m.id === c.dataset.fm); if (msg) showFlowPopup(msg); }
@@ -3228,6 +3374,7 @@ function renderSettings() {
     <label for="smin">Klokscherm na een tijd zonder aanraken</label>
     <select id="smin">${[['0', 'Nooit'], ['1', '1 minuut'], ['2', '2 minuten'], ['5', '5 minuten'], ['10', '10 minuten'], ['30', '30 minuten']].map(([v, l]) => `<option value="${v}" ${String(LS.get('saverMin') ?? '5') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <label class="chk"><input type="checkbox" id="snight" ${LS.get('saverNight') === 'on' ? 'checked' : ''}> Klokscherm alleen 's nachts</label>
+    <label class="chk"><input type="checkbox" id="smorn" ${LS.get('morningOn') !== 'off' ? 'checked' : ''}> Ochtendscherm (weer, afval, agenda) bij de eerste aanraking 's ochtends</label>
     <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
       <button class="btn" id="save">Opslaan</button>${isLoggedIn() ? '<button class="btn ghost" id="logout">Spotify uitloggen</button>' : '<button class="btn ghost" data-setup>Spotify koppelen</button>'}</div>
     <h3>Indeling</h3>
@@ -3240,7 +3387,7 @@ function renderSettings() {
     LS.set('preferredDevice', $('#pref').value.trim()); LS.set('clientId', $('#cid').value.trim());
     LS.set('wxName', $('#wxn').value.trim()); LS.set('wxLat', $('#wxa').value.trim()); LS.set('wxLon', $('#wxo').value.trim());
     LS.set('nightOn', $('#non').checked ? 'on' : 'off'); LS.set('nightFrom', $('#nfrom').value || '22:30'); LS.set('nightTo', $('#nto').value || '07:00');
-    LS.set('nightDim', $('#ndim').checked ? 'on' : 'off'); LS.set('saverMin', $('#smin').value); LS.set('saverNight', $('#snight').checked ? 'on' : 'off');
+    LS.set('nightDim', $('#ndim').checked ? 'on' : 'off'); LS.set('saverMin', $('#smin').value); LS.set('saverNight', $('#snight').checked ? 'on' : 'off'); LS.set('morningOn', $('#smorn').checked ? 'on' : 'off');
     NIGHT.on = null; nightCheck();
     if (APP) { const settings = {}; SHARED_KEYS.forEach(k => { if (LS.get(k) != null) settings[k] = LS.get(k); }); appSave({ settings }); appPost('/spotify/client', { clientId: LS.get('clientId') }); }
     weather.data = null; toast('Opgeslagen');
@@ -3384,7 +3531,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 
 /* ---------- Koppelen: een ander apparaat instellen met een QR-code of link ----------
    Alles zit achter het #-teken van de link: dat deel wordt nooit naar GitHub of een andere server gestuurd. */
-const PAIR_KEYS = ['hBase', 'hKey', 'clientId', 'preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'hLive', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'saverMin', 'saverNight'];
+const PAIR_KEYS = ['hBase', 'hKey', 'clientId', 'preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'hLive', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'saverMin', 'saverNight', 'morningOn'];
 const PAIR_TTL = 30 * 60e3;
 const b64u = bytes => { let t = ''; bytes.forEach(b => t += String.fromCharCode(b)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = str => Uint8Array.from(atob(str.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -3438,7 +3585,13 @@ async function handlePair() {
 }
 
 setInterval(() => { if (state.view === 'home' && !state.edit) refreshTiles(t => t.when && (t.when.kind === 'time' || t.when.kind === 'night' || t.when.kind === 'busy')
-  || (t.type === 'device' && kindOf(dev(t.deviceId)) === 'coffee') || t.type === 'waste'); if (curPage().tiles.some(t => t.type === 'waste')) loadWaste(); }, 30e3);
+  || (t.type === 'device' && kindOf(dev(t.deviceId)) === 'coffee') || t.type === 'waste'); wasteTick(); boostCheck(); }, 30e3);
+async function wasteTick() {
+  if (!homeyOn()) return;
+  const h = new Date().getHours(), win = h >= 16 || h < 9;
+  if (!win && !curPage().tiles.some(t => t.type === 'waste')) return;
+  await loadWaste(); if (win) { await loadVars(); renderAlerts(); refreshTiles(t => t.type === 'waste'); }
+}
 
 /* ---------- Nachtmodus en klokscherm ---------- */
 const NIGHT = { on: null, saver: false, idleAt: Date.now(), bright: null, moved: 0 };
@@ -3487,10 +3640,57 @@ function updateSaver() {
     const sv = el.querySelector('.sv'); if (sv) sv.style.transform = `translate(${Math.round(Math.random() * 80 - 40)}px, ${Math.round(Math.random() * 60 - 30)}px)`;
   }
 }
+/* ---------- Ochtendscherm: de eerste keer 's ochtends (5–11 uur) een overzicht van de dag ---------- */
+function morningDue() {
+  const d = new Date(), h = d.getHours();
+  return h >= 5 && h < 11 && LS.get('morningOn') !== 'off' && LS.get('morning') !== d.toDateString() && state.view === 'home' && !state.edit && !$('#modal') && !$('#bell') && !state.setup;
+}
+function openMorning() {
+  LS.set('morning', new Date().toDateString());
+  state.sheet = { kind: 'morning' }; renderMorning(true);
+  loadWeatherFull().then(() => renderMorning()); if (homeyOn()) loadWaste(true).then(() => renderMorning());
+  clearTimeout(openMorning.t); openMorning.t = setTimeout(() => { if (state.sheet?.kind === 'morning') closeModal(); }, 3 * 60e3);
+}
+function renderMorning(open) {
+  if (state.sheet?.kind !== 'morning' || (!open && !$('#modal'))) return;
+  const h = new Date().getHours(), sec = (t, b) => `<div class="m-sec"><div class="muted">${t}</div>${b}</div>`;
+  // weer
+  const w = wxFull.data, dd = w?.daily;
+  const wx = dd ? `<div class="m-wx">${WX(dd.weather_code[0])[0]} ${esc(WX(dd.weather_code[0])[1])} · <b>${Math.round(dd.temperature_2m_min[0])}° – ${Math.round(dd.temperature_2m_max[0])}°</b>${w.current ? ` · nu ${Math.round(w.current.temperature_2m)}°` : ''}
+    ${(dd.precipitation_probability_max?.[0] ?? 0) >= 30 ? `<br><span class="muted">☔ ${dd.precipitation_probability_max[0]}% kans op regen (${num(dd.precipitation_sum[0])} mm)</span>` : ''}</div>` : `<div class="muted">${wxFull.err ? 'Weer niet beschikbaar' : 'Laden…'}</div>`;
+  // afval
+  const cal = homeyOn() && WASTE.at ? wasteMainCal() : null, W = cal ? wasteFor(cal) : null;
+  const wl = W?.upcoming ? W.upcoming.filter(x => ['vandaag', 'morgen'].includes(wasteDay(x.start))) : W ? [...W.today.map(x => ({ ...x, start: new Date() }))] : [];
+  const waste = W ? (wl.length ? wl.map(x => `<div class="m-row">${binSvg(x.color)}<span><b>${esc(x.name)}</b> ${wasteDay(x.start)}</span></div>`).join('')
+    : W.upcoming?.[0] ? `<div class="m-row">${binSvg(W.upcoming[0].color)}<span>Volgende: <b>${esc(W.upcoming[0].name)}</b> ${esc(wasteDay(W.upcoming[0].start))}</span></div>` : '<div class="muted">Niets</div>') : '';
+  // agenda: alle niet-afval agenda's uit de IcalCalendar-app
+  const isWasteCal = c => /afval|vuil|container|huisvuil|mijnafval|waste|gft|plastic/i.test(c);
+  const otherCals = (WASTE.allCals || []).filter(c => !isWasteCal(c));
+  const today = new Date().toDateString(), ev = (WASTE.events || []).filter(e => !isWasteCal(e.cal) && e.start.toDateString() === today);
+  const agenda = !otherCals.length ? '<div class="muted">Voeg je agenda toe in de IcalCalendar-app, dan staan je afspraken hier.</div>'
+    : ev.length ? ev.map(e => `<div class="m-row"><b style="min-width:54px">${e.start.getHours() || e.start.getMinutes() ? e.start.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : 'hele dag'}</b><span>${esc(e.name)}</span></div>`).join('')
+    : '<div class="muted">Geen afspraken vandaag</div>';
+  // wie is thuis
+  const us = Object.values(HY.users || {}).filter(u => u.enabled !== false);
+  const people = us.length ? `<div class="m-row" style="flex-wrap:wrap">${us.map(u => `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:12px">${avatar(u, 'sm')} ${esc(u.name.split(' ')[0])} <span class="muted">${u.present ? (u.asleep ? 'slaapt' : 'thuis') : 'weg'}</span></span>`).join('')}</div>` : '';
+  // aandacht
+  const al = HY.devices ? computeAlerts().filter(a => a.level !== 'info').slice(0, 4) : [];
+  const html = `<div class="morning">${sheetHead(`<span style="font-weight:400">${h < 12 ? 'Goedemorgen' : 'Hallo'}</span>`)}<h2>${esc(dateText())}</h2>
+    ${sec('Weer', wx)}${W ? sec('Afval', waste) : ''}${homeyOn() ? sec('Agenda vandaag', agenda) : ''}${people ? sec('Wie is er', people) : ''}
+    ${al.length ? sec('Let op', al.map(a => `<div class="m-row">⚠️ ${esc(a.text)}</div>`).join('')) : ''}
+    <div style="display:flex;gap:10px;margin-top:20px"><button class="btn" data-pick="close" style="flex:1">Begin de dag</button><button class="btn ghost" data-morning-off>Niet meer tonen</button></div></div>`;
+  const cur = $('#modal .sheet.morningsheet');
+  if (cur) { if (cur._html !== html) { cur.innerHTML = html; cur._html = html; } return; }
+  if (!open) return;
+  openModal(html); const sh = $('#modal .sheet'); sh.classList.add('morningsheet'); sh._html = html;
+}
 // Elke aanraking telt als activiteit; een tik op het klokscherm sluit het (zonder iets anders aan te tikken).
 ['pointerdown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, e => {
+  const idle = Date.now() - NIGHT.idleAt;
   NIGHT.idleAt = Date.now();
-  if (NIGHT.saver) { e.preventDefault(); e.stopPropagation(); NIGHT.swallow = Date.now(); hideSaver(); }
+  if (NIGHT.saver) { e.preventDefault(); e.stopPropagation(); NIGHT.swallow = Date.now(); hideSaver(); if (morningDue()) openMorning(); return; }
+  // eerste aanraking na een lange stilte ('s ochtends): ochtendscherm in plaats van de tik doorgeven
+  if (ev === 'pointerdown' && idle > 30 * 60e3 && morningDue()) { e.preventDefault(); e.stopPropagation(); NIGHT.swallow = Date.now(); openMorning(); }
 }, { capture: true, passive: false }));
 // de klik die bij het wegtikken van het klokscherm hoort, niet doorgeven aan de tegel eronder
 document.addEventListener('click', e => { if (Date.now() - (NIGHT.swallow || 0) < 900) { e.preventDefault(); e.stopPropagation(); } }, true);
