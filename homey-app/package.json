@@ -1,0 +1,9 @@
+{
+  "name": "tablet-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "main": "app.js",
+  "dependencies": {
+    "socket.io-client": "2.5.0"
+  }
+}

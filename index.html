@@ -534,6 +534,27 @@ const LS = {
   set: (k, v) => localStorage.setItem('mp.' + k, v),
   del: k => localStorage.removeItem('mp.' + k),
 };
+/* App-modus: dit paneel wordt aangeboden door de Homey-app "Tablet Dashboard" (zie map homey-app).
+   Dan praat de app met Homey en Spotify; indeling en instellingen staan centraal in de app. */
+const APP = window.HOMEY_APP || null;
+const SHARED_KEYS = ['preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime'];
+if (APP) {
+  const st = APP.store || {};
+  if (st.dash) LS.set('dash', JSON.stringify(st.dash));
+  Object.entries(st.settings || {}).forEach(([k, v]) => { if (SHARED_KEYS.includes(k)) LS.set(k, v); });
+  if (APP.spotify?.clientId) LS.set('clientId', APP.spotify.clientId); else LS.del('clientId');
+}
+let appSaveTimer, appPending = {};
+function appSave(part) {
+  if (!APP) return;
+  appPending = { ...appPending, ...part };
+  clearTimeout(appSaveTimer);
+  appSaveTimer = setTimeout(() => {
+    const body = JSON.stringify(appPending); appPending = {};
+    fetch('/store', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }).catch(() => toast('Opslaan in de Homey-app mislukt', true));
+  }, 400);
+}
+const appPost = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 // Naam (of deel ervan) van de speaker die de voorkeur heeft. Aan te passen via Instellingen.
 const preferredDevice = () => (LS.get('preferredDevice') || 'soundbar').toLowerCase();
 
@@ -603,6 +624,7 @@ function toast(msg, err = false) {
 /* ---------- Auth (PKCE) ---------- */
 function b64url(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 async function login() {
+  if (APP) { await appPost('/spotify/client', { clientId: LS.get('clientId') }); location.href = '/spotify/login'; return; }
   const clientId = LS.get('clientId');
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(64)));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -622,17 +644,31 @@ async function tokenRequest(body) {
   LS.set('expires', String(Date.now() + (j.expires_in - 60) * 1000));
   if (j.refresh_token) LS.set('refresh', j.refresh_token);
 }
+/* Alleen naar adressen in het thuisnetwerk doorsturen (zo kan niemand een Spotify-login onderscheppen). */
+const isLanUrl = u => /^http:\/\/(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+\.local)(:\d+)?\/?$/i.test(u || '');
 async function handleRedirect() {
   const p = new URLSearchParams(location.search);
+  if (APP) { if (p.has('spotify')) { history.replaceState(null, '', '/'); toast(p.get('spotify') === 'ok' ? 'Spotify gekoppeld' : 'Spotify koppelen mislukt: ' + p.get('spotify'), p.get('spotify') !== 'ok'); } return; }
   if (!p.has('code') && !p.has('error')) return;
+  const st = p.get('state') || '';
+  if (st.startsWith('hd.')) {   // login gestart vanuit de Homey-app: terugsturen naar de Homey
+    let ret = ''; try { ret = JSON.parse(atob(st.slice(3).replace(/-/g, '+').replace(/_/g, '/'))).r; } catch {}
+    if (isLanUrl(ret)) { location.replace(ret.replace(/\/+$/, '') + '/spotify/callback' + location.search); return new Promise(() => {}); }
+    history.replaceState(null, '', REDIRECT_URI); toast('Onbekend terugadres voor de Spotify-login', true); return;
+  }
   history.replaceState(null, '', REDIRECT_URI);
   if (p.get('error')) { toast('Spotify gaf geen toestemming: ' + p.get('error'), true); return; }
   if (p.get('state') !== sessionStorage.getItem('mp.state')) { toast('Inloggen afgebroken (state klopt niet). Probeer opnieuw.', true); return; }
   await tokenRequest({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: REDIRECT_URI,
     client_id: LS.get('clientId'), code_verifier: sessionStorage.getItem('mp.verifier') });
 }
-let refreshing = null;
+let refreshing = null, appTok = null;
 async function accessToken() {
+  if (APP) {
+    if (appTok && Date.now() < appTok.exp) return appTok.tok;
+    const r = await fetch('/spotify/token'); if (!r.ok) throw new Error('not_logged_in');
+    const j = await r.json(); appTok = { tok: j.access_token, exp: j.expires_at - 30e3 }; return appTok.tok;
+  }
   if (LS.get('access') && Date.now() < Number(LS.get('expires'))) return LS.get('access');
   if (!LS.get('refresh')) throw new Error('not_logged_in');
   refreshing ??= tokenRequest({ grant_type: 'refresh_token', refresh_token: LS.get('refresh'), client_id: LS.get('clientId') })
@@ -640,7 +676,10 @@ async function accessToken() {
   await refreshing;
   return LS.get('access');
 }
-function logout() { ['access', 'refresh', 'expires'].forEach(LS.del); render(); }
+function logout() {
+  if (APP) { if (APP.spotify) APP.spotify.linked = false; appTok = null; appPost('/spotify/logout').finally(render); return; }
+  ['access', 'refresh', 'expires'].forEach(LS.del); render();
+}
 
 /* ---------- API ---------- */
 async function api(path, { method = 'GET', body, quiet = false } = {}) {
@@ -649,7 +688,7 @@ async function api(path, { method = 'GET', body, quiet = false } = {}) {
   const r = await fetch(path.startsWith('http') ? path : API + path, {
     method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 401) { LS.del('expires'); return api(path, { method, body, quiet }); }
+  if (r.status === 401 && !api.retry) { LS.del('expires'); appTok = null; api.retry = true; try { return await api(path, { method, body, quiet }); } finally { api.retry = false; } }
   if (r.status === 204 || r.status === 202) return null;
   const text = await r.text();
   const j = text ? JSON.parse(text) : null;
@@ -665,7 +704,7 @@ async function api(path, { method = 'GET', body, quiet = false } = {}) {
 
 /* ---------- State ---------- */
 const state = { view: 'home', player: null, liked: null, detail: null, searchType: 'track', lastQuery: '', quick: null, setup: false, edit: false };
-const isLoggedIn = () => !!(LS.get('clientId') && LS.get('refresh'));
+const isLoggedIn = () => APP ? !!(APP.spotify?.linked && LS.get('clientId')) : !!(LS.get('clientId') && LS.get('refresh'));
 
 /* ---------- Playback actions ---------- */
 async function activeDeviceId() {
@@ -862,19 +901,19 @@ function defaultDash() {
 let dash;
 try { dash = JSON.parse(LS.get('dash')); } catch { dash = null; }
 if (!dash || !Array.isArray(dash.pages) || !dash.pages.length) dash = defaultDash();
-const saveDash = () => LS.set('dash', JSON.stringify(dash));
+const saveDash = () => { LS.set('dash', JSON.stringify(dash)); appSave({ dash }); };
 const curPage = () => dash.pages[Math.min(dash.page || 0, dash.pages.length - 1)];
 const findTile = id => { for (const p of dash.pages) { const t = p.tiles.find(x => x.id === id); if (t) return t; } return null; };
 
 /* ---------- Homey Web API (lokaal, met API-sleutel) ---------- */
 const HY = { devices: null, zones: null, moods: null, flows: null, users: null, err: null, charts: {} };
-const homeyOn = () => !!(LS.get('hBase') && LS.get('hKey'));
+const homeyOn = () => !!APP || !!(LS.get('hBase') && LS.get('hKey'));
 async function homey(path, { method = 'GET', body } = {}) {
-  const base = LS.get('hBase').trim().replace(/\/+$/, '');
+  const url = APP ? '/homey/api' + path : LS.get('hBase').trim().replace(/\/+$/, '') + '/api' + path;
   let r;
   try {
-    r = await fetch(base + '/api' + path, { method,
-      headers: { Authorization: 'Bearer ' + LS.get('hKey').trim(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    r = await fetch(url, { method,
+      headers: { ...(APP ? {} : { Authorization: 'Bearer ' + LS.get('hKey').trim() }), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined });
   } catch { throw new Error('Homey niet bereikbaar (adres klopt niet, of je zit niet op het thuisnetwerk)'); }
   if (!r.ok) {
@@ -932,6 +971,17 @@ const loadScript = src => new Promise((ok, bad) => { const s = document.createEl
 function setLive(v) { if (RT.live === v) return; RT.live = v; renderDashTop(); if (!v) { clearTimeout(homeyTimer); homeyTimer = setTimeout(homeyPoll, 4000); } }
 async function homeyRealtime() {
   if (RT.sock || !homeyOn() || LS.get('hLive') === 'off') return;
+  if (APP) {   // de Homey-app stuurt wijzigingen door
+    const es = new EventSource('/events'); RT.sock = es;
+    es.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'live') { RT.err = m.err || null; setLive(!!m.live); }
+      else if (m.t === 'cap') applyCap(m.id, m.cap, m.value);
+      else if (m.t === 'update' && HY.devices?.[m.id]) { HY.devices[m.id] = { ...HY.devices[m.id], ...m.data }; deviceChanged(m.id); }
+    };
+    es.onerror = () => { RT.err = 'verbinding met de Homey-app weg'; setLive(false); };
+    return;
+  }
   const base = LS.get('hBase').trim().replace(/\/+$/, ''), token = LS.get('hKey').trim();
   try {
     if (!window.io) await loadScript(window.SOCKET_IO_URL || 'https://cdn.jsdelivr.net/npm/socket.io-client@2.5.0/dist/socket.io.slim.js');
@@ -952,6 +1002,7 @@ async function homeyRealtime() {
   } catch (e) { RT.err = e.message; }
 }
 function rtSubscribeAll() {
+  if (APP) return;
   const ns = RT.ns; if (!ns?.connected || !HY.devices) return;
   for (const id of Object.keys(HY.devices)) {
     const uri = 'homey:device:' + id; if (RT.subs.has(uri)) continue;
@@ -2146,9 +2197,12 @@ function renderSettings() {
   const scr = `${innerWidth} × ${innerHeight} (schaal ${+devicePixelRatio.toFixed(2)})`;
   $('#main').innerHTML = `<div class="setup">${back}<h2>Instellingen</h2>
     <h3>Ander apparaat koppelen</h3>
-    <p class="sub">Zet dit dashboard in één keer op een andere tablet of telefoon: scan een QR-code, of stuur jezelf een link.</p>
-    <button class="btn" id="pair">Koppelcode tonen</button>
+    <p class="sub">${APP ? `Open op een andere tablet of telefoon (thuis, op je wifi) dit adres: <b>${esc(location.origin)}</b>. Alles staat er dan meteen in.`
+      : 'Zet dit dashboard in één keer op een andere tablet of telefoon: scan een QR-code, of stuur jezelf een link.'}</p>
+    <button class="btn" id="pair">${APP ? 'QR-code van het adres' : 'Koppelcode tonen'}</button>
     <p class="sub">Schermruimte voor het paneel: <b>${scr}</b>. ${innerWidth > 900 ? 'Tegels in 4 kolommen, passend op één scherm.' : 'Smal scherm: tegels in 2 kolommen, je scrolt. Zet in Fully Kiosk de schaal lager voor 4 kolommen.'}</p>
+    ${APP ? `<h3>Homey</h3><p class="sub">✓ Verbonden via de Homey-app <b>Tablet Dashboard</b>${APP.version ? ' (versie ' + esc(APP.version) + ')' : ''}. Geen API-sleutel nodig.
+      Live: ${RT.live ? 'ja' : 'nee' + (RT.err ? ' (' + esc(RT.err) + ')' : '')}.</p><div class="hidden">` : ''}
     <h3>Homey</h3>
     <p class="sub">Maak in de Homey-app een sleutel: <b>Instellingen → API-sleutels → Nieuwe API-sleutel</b>. Geef hem rechten voor
       apparaten, zones, sferen, flows, gebruikers en Insights. Plak hem alleen hier, in dit paneel (niet in een chat of mail).</p>
@@ -2159,7 +2213,7 @@ function renderSettings() {
     <input id="hk" type="password" placeholder="${LS.get('hKey') ? '•••••••• (opgeslagen, leeg laten = niet wijzigen)' : 'plak de sleutel'}" autocomplete="off">
     <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
       <button class="btn" id="hsave">Opslaan en testen</button>${LS.get('hKey') ? '<button class="btn ghost" id="hdel">Homey ontkoppelen</button>' : ''}</div>
-    <p class="sub" id="hres"></p>
+    <p class="sub" id="hres"></p>${APP ? '</div>' : ''}
     <h3>Spotify</h3>
     <label for="pref">Voorkeur-speaker (naam of deel ervan)</label>
     <input id="pref" value="${esc(LS.get('preferredDevice') || 'Soundbar')}">
@@ -2181,6 +2235,7 @@ function renderSettings() {
   $('#save').onclick = () => {
     LS.set('preferredDevice', $('#pref').value.trim()); LS.set('clientId', $('#cid').value.trim());
     LS.set('wxName', $('#wxn').value.trim()); LS.set('wxLat', $('#wxa').value.trim()); LS.set('wxLon', $('#wxo').value.trim());
+    if (APP) { const settings = {}; SHARED_KEYS.forEach(k => { if (LS.get(k) != null) settings[k] = LS.get(k); }); appSave({ settings }); appPost('/spotify/client', { clientId: LS.get('clientId') }); }
     weather.data = null; toast('Opgeslagen');
   };
   $('#hsave').onclick = async () => {
@@ -2222,13 +2277,13 @@ function renderSetup() {
     <ol>
       <li>Ga naar <b>developer.spotify.com/dashboard</b> en log in met je Spotify-account.</li>
       <li>Klik op <b>Create app</b>. Naam: bijv. <i>Muziekpaneel</i>. Vink <b>Web API</b> aan.</li>
-      <li>Vul bij <b>Redirect URI</b> precies dit adres in:<br><code>${esc(REDIRECT_URI)}</code></li>
+      <li>Vul bij <b>Redirect URI</b> precies dit adres in:<br><code>${esc(APP?.redirectUri || REDIRECT_URI)}</code></li>
       <li>Sla op, open de app en kopieer de <b>Client ID</b> hieronder.</li>
     </ol>`}
     <label for="cid">Spotify Client ID</label>
     <input id="cid" placeholder="bijv. 1a2b3c4d…" value="${esc(LS.get('clientId') || '')}" autocomplete="off">
     <div style="margin-top:18px"><button class="btn" id="go">Inloggen met Spotify</button></div>
-    <p class="sub" style="margin-top:14px">Je gegevens blijven alleen in deze browser. Er is geen geheime sleutel nodig.</p>
+    <p class="sub" style="margin-top:14px">${APP ? 'Je logt één keer in; daarna hebben alle apparaten Spotify. De login gaat even via je GitHub-pagina en komt dan terug hier.' : 'Je gegevens blijven alleen in deze browser. Er is geen geheime sleutel nodig.'}</p>
     <button class="back" style="margin-top:8px" data-view="home">${I.back} Terug naar Home</button></div>`;
   $('#go').onclick = () => {
     const v = $('#cid').value.trim(); if (!v) { toast('Vul eerst de Client ID in', true); return; }
@@ -2332,6 +2387,7 @@ async function pairLink(withDash) {
   return location.origin + location.pathname + '#koppel=' + b64u(await zip(JSON.stringify(o)));
 }
 async function showPair(withDash = true) {
+  if (APP) return showAddress();
   if (!LS.get('hKey') && !LS.get('clientId')) return toast('Dit apparaat is zelf nog niet gekoppeld', true);
   openModal(`${sheetHead('Ander apparaat koppelen')}<div class="pair"><p class="sub">QR-code maken…</p></div>`);
   let link = await pairLink(withDash), svg = '', note = '';
@@ -2351,7 +2407,15 @@ async function showPair(withDash = true) {
   $('#pcopy').onclick = () => navigator.clipboard?.writeText(link).then(() => toast('Link gekopieerd'), () => toast('Kopiëren lukt niet in deze browser', true));
   if ($('#pshare')) $('#pshare').onclick = () => navigator.share({ title: 'Dashboard koppelen', url: link }).catch(() => {});
 }
+async function showAddress() {   // app-modus: alleen het adres, geen geheimen
+  openModal(`${sheetHead('Op een ander apparaat openen')}<div class="pair"><p class="sub">Scan met de camera van de tablet of telefoon (op je thuiswifi):</p><div class="qr"></div>
+    <p style="text-align:center;font-size:18px"><b>${esc(location.origin)}</b></p></div>`);
+  try { if (!window.qrcode) await loadScript(window.QR_URL || 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js');
+    const q = qrcode(0, 'M'); q.addData(location.origin + '/'); q.make(); $('#modal .qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  } catch { $('#modal .qr')?.remove(); }
+}
 async function handlePair() {
+  if (APP) return;
   const m = location.hash.match(/^#koppel=([\w-]+)/); if (!m) return;
   history.replaceState(null, '', location.pathname + location.search);   // sleutel meteen uit de adresbalk
   let o; try { o = JSON.parse(await unzip(unb64u(m[1]))); } catch { return toast('Deze koppellink is ongeldig', true); }
