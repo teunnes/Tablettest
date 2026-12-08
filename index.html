@@ -205,6 +205,21 @@
     font-weight: 600; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
   .badge .bi { display: inline-grid; place-items: center; width: 18px; height: 18px; font-size: 15px; line-height: 1; color: #6b717a; }
   .badge .bi svg { width: 16px; height: 16px; }
+  .av { position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #dde3ec; color: #4b5563; font-size: 15px; flex: none; overflow: hidden; box-shadow: 0 0 0 3px #22c55e; }
+  .av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .av.away { box-shadow: 0 0 0 3px #c4c8ce; filter: grayscale(.7); opacity: .8; } .av.asleep { box-shadow: 0 0 0 3px #8b5cf6; }
+  .av.sm { width: 22px; height: 22px; font-size: 9px; box-shadow: 0 0 0 2px #22c55e; } .av.sm.away { box-shadow: 0 0 0 2px #c4c8ce; } .av.sm.asleep { box-shadow: 0 0 0 2px #8b5cf6; }
+  .av.lg { width: 64px; height: 64px; font-size: 22px; }
+  .badge.has-av .bi { width: auto; } .avs { display: inline-flex; } .avs .av + .av { margin-left: -6px; }
+  .t-presence .person .av.sm { margin-right: 2px; }
+  .pp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .pp-card { background: #f6f7f9; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .pp-head { display: flex; align-items: center; gap: 14px; } .pp-n { display: flex; flex-direction: column; gap: 4px; min-width: 0; } .pp-n b { font-size: 19px; }
+  .pp-st { font-weight: 600; } .pp-st.thuis { color: #15803d; } .pp-st.slaapt { color: #7c3aed; } .pp-st.weg { color: #6b717a; } .pp-st small { font-weight: 400; color: #6b717a; }
+  .pp-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pp-btns button { height: 46px; border-radius: 12px; background: #fff; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .pp-btns button.on { background: #15171a; color: #fff; } .pp-btns button:disabled { opacity: .5; }
+  .pp-hist { display: flex; flex-direction: column; gap: 4px; font-size: 14px; } .pp-hist span { display: inline-block; width: 52px; color: #6b717a; font-variant-numeric: tabular-nums; }
   .badge.armed { background: #15171a; color: #fff; } .badge.armed .bi { color: #fff; }
   .badge.green .bi { color: #1a9e4b; }
   /* Nachtmodus: het lichte dashboard omkeren naar donker en dimmen; foto's en hoesjes weer terugdraaien */
@@ -1042,7 +1057,7 @@ async function homeyPoll() {
     HY.devices = await homey('/manager/devices/device');
     HY.err = null; diffEvents(prev, HY.devices);
     await homeyStatic();
-    const prevUsers = HY.users; HY.users = await homey('/manager/users/user').catch(() => HY.users); logPresence(prevUsers, HY.users);
+    const prevUsers = HY.users; HY.users = await homey('/manager/users/user').catch(() => HY.users); logPresence(prevUsers, HY.users); if (state.sheet?.kind === 'people') renderPeopleSheet();
     if (curPage().tiles.some(t => t.type === 'timeline')) loadNotes();
     if (curPage().tiles.some(t => t.type === 'text')) loadVars();
     if (!dash.auto) autoLayout();
@@ -1165,7 +1180,7 @@ function openDetail(t) {
   else return;
   renderSheet(true);
 }
-const sheetDeps = () => !state.sheet || state.sheet.kind === 'weather' ? [] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
+const sheetDeps = () => !state.sheet || ['weather', 'people'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
 function pct(v) { return Math.round((v ?? 0) * 100); }
 function lightControls(d, compact) {
   const c = d.capabilitiesObj, on = !!c.onoff?.value;
@@ -1183,6 +1198,8 @@ function lightControls(d, compact) {
 }
 function renderSheet(open) {
   const s = state.sheet; if (!s) return;
+  if (s.kind === 'weather') return renderWeatherSheet(open);
+  if (s.kind === 'people') return renderPeopleSheet(open);
   if (!open && !$('#modal')) { state.sheet = null; return; }
   if (state.sheetDrag) return;          // niet verversen tijdens het schuiven
   let html;
@@ -1317,7 +1334,7 @@ const numericCaps = d => Object.entries(d?.capabilitiesObj || {}).filter(([, o])
 const CLASS_ICON = { light: 'bulb', socket: 'plug', thermostat: 'thermo', sensor: 'bolt', coffeemachine: 'cup', fan: 'fan', speaker: 'speaker', tv: 'tv' };
 
 /* ---------- Tegels tekenen ---------- */
-const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar', 'gauge', 'weather'].includes(t.type);
+const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar', 'gauge', 'weather', 'presence'].includes(t.type);
 /* Grootte 'BxH': 1–4 tegels breed, 1–4 hoog */
 const tileSize = t => { const m = String(t.size || '1x1').match(/^(\d)x(\d)$/); return m ? [Math.min(4, Math.max(1, +m[1])), Math.min(4, Math.max(1, +m[2]))] : [1, 1]; };
 function tileClass(t) {
@@ -1604,7 +1621,7 @@ const TILE = {
     if (!HY.users) return needHomey();
     const users = Object.values(HY.users).filter(u => u.enabled !== false);
     return `<div class="muted" style="font-weight:600">Wie is thuis</div><div class="people">${users.map(u =>
-      `<div class="person"><span class="dot ${u.present ? 'home' : ''}"></span>${esc(u.name.split(' ')[0])}
+      `<div class="person">${u.avatar ? avatar(u, 'sm') : `<span class="dot ${u.present ? 'home' : ''}"></span>`}${esc(u.name.split(' ')[0])}
        <span class="muted" style="font-weight:400">${u.present ? (u.asleep ? 'slaapt' : 'thuis') : 'weg'}</span></div>`).join('')}</div>`;
   },
   chart: (t) => {
@@ -1887,7 +1904,9 @@ const BADGES = {
   home: { label: 'Wie is thuis', get() {
     const us = Object.values(HY.users || {}).filter(u => u.enabled !== false); if (!us.length) return null;
     const h = us.filter(u => u.present);
-    return { icon: '👤', text: !h.length ? 'niemand thuis' : h.length === us.length && us.length > 2 ? 'iedereen thuis' : h.map(u => u.name.split(' ')[0]).join(' & '), title: 'Thuis' };
+    const pics = h.filter(u => u.avatar).slice(0, 3);
+    return { icon: pics.length ? `<span class="avs">${pics.map(u => avatar(u, 'sm')).join('')}</span>` : '👤', cls: pics.length ? 'has-av' : '',
+      text: !h.length ? 'niemand thuis' : h.length === us.length && us.length > 2 ? 'iedereen thuis' : h.map(u => u.name.split(' ')[0]).join(' & '), title: 'Thuis' };
   } },
   power: { label: 'Stroom nu', get() {
     const m = findMeter(), v = m && capv(m, 'measure_power'); if (v == null) return null;
@@ -1904,8 +1923,64 @@ function renderBadges() {
 function badgeTap(k) {
   let b; try { b = BADGES[k]?.get(); } catch {} if (!b) return;
   if (b.dev) return openDetail({ type: 'device', deviceId: b.dev });
+  if (k === 'home') return openPeople();
+  if (k === 'out') return openWeather();
   toast(b.title + ': ' + b.text);
 }
+/* ---------- Wie is thuis: overzicht per persoon, en zelf thuis/weg/slapen zetten ---------- */
+const initials = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
+const avatar = (u, size = '') => `<span class="av ${size} ${u.present ? 'home' : 'away'}${u.asleep ? ' asleep' : ''}"><b>${esc(initials(u.name))}</b>${u.avatar
+  ? `<img src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
+function openPeople() { state.sheet = { kind: 'people' }; renderPeopleSheet(true); }
+function personSince(u) {
+  // nieuwste gebeurtenis van deze persoon; alleen als die bij de huidige stand past
+  const e = EVENTS.find(x => x.user === u.id); if (!e) return null;
+  const ok = !u.present ? e.present === false : u.asleep ? e.asleep === true : e.present === true || e.asleep === false;
+  return ok ? e.t : null;
+}
+function renderPeopleSheet(open) {
+  const s = state.sheet; if (!s || s.kind !== 'people') return;
+  if (!open && !$('#modal')) { state.sheet = null; return; }
+  const us = Object.values(HY.users || {}).filter(u => u.enabled !== false);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const body = !HY.users ? '<p class="muted">Laden…</p>' : !us.length ? '<p class="muted">Geen gebruikers gevonden in Homey.</p>' : us.map(u => {
+    const st = u.present ? (u.asleep ? 'slaapt' : 'thuis') : 'weg', since = personSince(u);
+    const hist = EVENTS.filter(x => x.user === u.id && x.t >= +today).slice(0, 6);
+    const busy = s.busy === u.id;
+    return `<div class="pp-card">
+      <div class="pp-head">${avatar(u, 'lg')}<div class="pp-n"><b>${esc(u.name)}</b>
+        <span class="pp-st ${st}">${st === 'thuis' ? '🏠 Thuis' : st === 'slaapt' ? '😴 Slaapt' : '🚶 Weg'}${since ? ` <small>sinds ${whenText(since)}</small>` : ''}</span></div></div>
+      <div class="pp-btns">
+        <button class="${st === 'thuis' ? 'on' : ''}" data-pres="${u.id}" data-v="home" ${busy ? 'disabled' : ''}>🏠 Thuis</button>
+        <button class="${st === 'weg' ? 'on' : ''}" data-pres="${u.id}" data-v="away" ${busy ? 'disabled' : ''}>🚶 Weg</button>
+        <button class="${st === 'slaapt' ? 'on' : ''}" data-pres="${u.id}" data-v="sleep" ${busy ? 'disabled' : ''}>😴 Slapen</button></div>
+      ${hist.length ? `<div class="pp-hist">${hist.map(x => `<div><span>${new Date(x.t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span>${esc(x.text.replace(/^\S+\s/, ''))}</div>`).join('')}</div>`
+        : '<div class="pp-hist muted">Vandaag nog niets veranderd</div>'}
+    </div>`;
+  }).join('');
+  const html = `${sheetHead('Wie is thuis')}<div class="pp-grid">${body}</div>
+    <p class="muted" style="font-size:12px;margin-top:12px">Zet je iemand zelf op thuis, weg of slapen, dan gaan de flows in Homey die daarop reageren gewoon af.</p>`;
+  const cur = $('#modal .sheet.ppsheet');
+  if (cur) { if (cur._html !== html) { cur.innerHTML = html; cur._html = html; } return; }
+  openModal(html); const sh = $('#modal .sheet'); sh.classList.add('detail', 'ppsheet'); sh._html = html;
+}
+async function setPresence(id, v) {
+  const u = HY.users?.[id]; if (!u) return;
+  state.sheet.busy = id; renderPeopleSheet();
+  const prev = structuredClone(HY.users);
+  try {
+    const put = (what, value) => homey(`/manager/presence/${id}/${what}`, { method: 'PUT', body: { value } });
+    if (v === 'away') { if (u.asleep) await put('asleep', false); await put('present', false); }
+    if (v === 'home') { if (!u.present) await put('present', true); if (u.asleep) await put('asleep', false); }
+    if (v === 'sleep') { if (!u.present) await put('present', true); await put('asleep', true); }
+    HY.users = await homey('/manager/users/user').catch(() => HY.users);
+    logPresence(prev, HY.users);
+  } catch (e) { toast('Lukt niet: ' + e.message + (homeyOn() && !APP ? ' (de API-sleutel heeft het recht "Aanwezigheid" nodig)' : ''), true); }
+  state.sheet && (state.sheet.busy = null);
+  renderPeopleSheet(); renderBadges(); refreshTiles(t => ['presence', 'timeline'].includes(t.type));
+}
+document.addEventListener('click', e => { const b = e.target.closest('#modal [data-pres]'); if (b) { e.stopPropagation(); setPresence(b.dataset.pres, b.dataset.v); } }, true);
+
 function badgeSettings() {
   const on = new Set(badgeList());
   openModal(`${sheetHead('Statusbadges bovenin')}<p class="sub">Kies welke badges je bovenin wilt zien. Ze gelden voor alle pagina's.</p>
@@ -1956,8 +2031,9 @@ function logCapEvent(id, cap, value, old) {
 function logPresence(prev, now) {
   if (!prev || !now) return;
   for (const u of Object.values(now)) {
-    const p = prev[u.id]; if (!p || p.present === u.present) continue;
-    addEvent({ key: u.id + ':present:' + u.present, ic: 'person', text: u.name.split(' ')[0] + (u.present ? ' kwam thuis' : ' ging weg') });
+    const p = prev[u.id]; if (!p) continue;
+    if (p.present !== u.present) addEvent({ key: u.id + ':present:' + u.present, ic: 'person', text: u.name.split(' ')[0] + (u.present ? ' kwam thuis' : ' ging weg'), user: u.id, present: u.present });
+    if (!!p.asleep !== !!u.asleep) addEvent({ key: u.id + ':asleep:' + !!u.asleep, ic: 'person', text: u.name.split(' ')[0] + (u.asleep ? ' gaat slapen' : ' is wakker'), user: u.id, asleep: !!u.asleep });
   }
 }
 // Homey's eigen tijdlijn (meldingen van flows en apps); lukt niet als de API-sleutel er geen rechten voor heeft.
@@ -2173,6 +2249,7 @@ async function tileTap(t) {
     }
     case 'gauge': return t.deviceId && openDetail({ type: 'device', deviceId: t.deviceId });
     case 'weather': return openWeather();
+    case 'presence': return openPeople();
     case 'energy': return openDetail({ type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id });
     case 'solar': return openDetail({ type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id });
     case 'zone': {
