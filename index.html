@@ -182,6 +182,67 @@
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .2s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
   .switch.on { background: rgba(255,255,255,.45); } .tile2:not(.colored) .switch.on { background: #22c55e; }
   .switch.on::after { left: 25px; }
+  /* Nu belangrijk */
+  .dash-top .alerts { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 4px; }
+  .dash-top .alerts::-webkit-scrollbar { display: none; }
+  .chip { flex: none; color: #15171a; align-self: center; display: inline-flex; align-items: center; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); font-size: 14px; font-weight: 600; animation: chipin .3s ease-out; }
+  @keyframes chipin { from { transform: translateY(-6px); opacity: 0; } }
+  .chip .chip-main { padding: 8px 6px 8px 14px; color: inherit; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .chip .chip-main::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--cc); }
+  .chip .chip-x { padding: 9px 12px 9px 6px; color: #9ca3af; font-size: 12px; }
+  .chip:not(:has(.chip-x)) .chip-main { padding-right: 14px; }
+  .chip.lv-info { --cc: #3b82f6; } .chip.lv-good { --cc: #22c55e; } .chip.lv-warn { --cc: #f59e0b; background: #fff8eb; }
+  .chip.lv-bad { --cc: #fff; background: #dc2626; color: #fff; animation: chipin .3s ease-out, blink 1.4s infinite; }
+  @keyframes blink { 50% { background: #991b1b; } }
+  .warn-t { color: #c2410c !important; font-weight: 600; }
+  .tile2.colored .warn-t { color: #fde68a !important; }
+
+  /* Slimme apparaten */
+  .seg { display: flex; gap: 6px; margin-top: 10px; background: #f2f3f5; border-radius: 12px; padding: 4px; }
+  .tile2.colored .seg { background: rgba(255,255,255,.16); }
+  .seg button { flex: 1; padding: 9px 6px; border-radius: 9px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: #fff; color: #15171a; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .tile2:has(.seg) .name { margin-top: auto; }
+  .appl { display: flex; align-items: center; gap: 14px; }
+  .ring-wrap { position: relative; width: 64px; height: 64px; flex: none; }
+  .ring-wrap > span { position: absolute; inset: 18px; color: #6b7280; }
+  .ring .bgc { fill: none; stroke: #eceef1; stroke-width: 6; } .ring .fgc { fill: none; stroke: #3b82f6; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset .8s; }
+  .tile2.colored .ring .bgc { stroke: rgba(255,255,255,.2); } .tile2.colored .ring .fgc { stroke: #fff; } .tile2.colored .ring-wrap > span { color: #fff; }
+  .tile2.has-snap { color: #fff; } .tile2.has-snap .snap { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+  .tile2.has-snap::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.7), rgba(0,0,0,.05) 70%); z-index: 0; }
+  .tile2.has-snap > :not(.snap) { position: relative; z-index: 1; } .tile2.has-snap .sub2, .tile2.has-snap .corner { color: rgba(255,255,255,.85); }
+  .big small { font-size: .45em; font-weight: 500; }
+
+  /* Energie en zon */
+  .t-energy { justify-content: space-between; }
+  .flow { display: flex; align-items: center; gap: 4px; flex: 1; }
+  .flow .node { flex: none; width: 31%; max-width: 150px; display: grid; justify-items: center; gap: 2px; text-align: center; }
+  .flow .node svg { width: 44px; height: 44px; padding: 10px; border-radius: 50%; background: #f2f3f5; color: #6b7280; box-sizing: border-box; }
+  .flow .node.sun.act svg { background: #fef3c7; color: #d97706; } .flow .node.home svg { background: #e0ecff; color: #2563eb; }
+  .flow .node.grid svg { background: #f3e8ff; color: #7c3aed; } .flow .node.grid.exp svg { background: #dcfce7; color: #15803d; }
+  .flow .node b { font-size: clamp(18px, 1.8vw, 26px); font-weight: 500; white-space: nowrap; } .flow .node span { font-size: 13px; color: #7b818a; }
+  .pipe { flex: 1; height: 4px; border-radius: 2px; background: #eceef1; position: relative; overflow: hidden; margin-bottom: 40px; }
+  .pipe.on { background: repeating-linear-gradient(90deg, #22c55e 0 8px, transparent 8px 18px); background-size: 18px 4px; animation: flow var(--spd, 1.5s) linear infinite; }
+  .pipe.on.rev { animation-direction: reverse; }
+  @keyframes flow { to { background-position: 18px 0; } }
+  .t-energy .today { font-size: 14px; color: #6b7280; } .t-energy .today b { color: #15171a; font-weight: 600; }
+  .tile2.colored .flow .node span, .tile2.colored .today, .tile2.colored .today b { color: rgba(255,255,255,.85); }
+  .t-solar .bars { flex: 1; display: flex; align-items: flex-end; gap: 10px; margin: 8px 0 4px; min-height: 40px; }
+  .t-solar .bars > div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+  .t-solar .bars i { width: 100%; max-width: 44px; border-radius: 6px; background: linear-gradient(#fbbf24, #f59e0b); }
+  .t-solar .bars span { font-size: 11px; color: #7b818a; text-align: center; line-height: 1.2; } .t-solar .bars b { color: #15171a; }
+
+  /* Deurbel-popup */
+  #bell { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.6); display: grid; place-items: center; padding: 20px; animation: fade .2s; }
+  @keyframes fade { from { opacity: 0; } }
+  .bell-card { width: min(560px, 100%); background: #fff; color: #15171a; border-radius: 24px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.4); animation: up .3s ease-out; }
+  .bell-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .bell-head > svg { width: 48px; height: 48px; padding: 11px; border-radius: 50%; background: #fee2e2; color: #dc2626; animation: ring 1s ease-in-out 3; box-sizing: border-box; }
+  @keyframes ring { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-16deg); } 40% { transform: rotate(14deg); } 60% { transform: rotate(-8deg); } }
+  .bell-head b { display: block; font-size: 22px; } .bell-head span { color: #6b7280; }
+  .bell-card img, .bell-card .nosnap { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 16px; background: #f2f3f5; display: grid; place-items: center; color: #9ca3af; }
+  .bell-card .qr { display: flex; flex-wrap: wrap; gap: 8px; } .bell-card .qr button { padding: 10px 14px; border-radius: 12px; background: #f2f3f5; font-weight: 600; }
+  .bell-card .grp { margin: 14px 0 8px; }
   /* Lampgloed, live-indicator, getal-animatie */
   .tile2.lit { background: linear-gradient(150deg, color-mix(in srgb, var(--glow) 38%, #fff) 0%, #fff 75%); transition: background .4s; }
   .tile2.lit .corner { color: color-mix(in srgb, var(--glow) 80%, #000); filter: drop-shadow(0 0 8px var(--glow)); }
@@ -376,6 +437,12 @@ const preferredDevice = () => (LS.get('preferredDevice') || 'soundbar').toLowerC
 
 /* ---------- Icons ---------- */
 const I = {
+  washer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13" r="4.5"/><path d="M7.5 6.5h.01M10.5 6.5h3"/></svg>',
+  dish: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 8h16M8 5.5h.01M11 5.5h5M8 13c1.5 1 3 1 4 0s2.5-1 4 0"/></svg>',
+  vacuum: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="9" r="2.2"/><path d="M7 16h10"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7.5 3v5.5c0 4.5-3.2 8.3-7.5 9.5-4.3-1.2-7.5-5-7.5-9.5V6L12 3z"/><path d="M9 12l2 2 4-4"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16zM10 20.5a2.2 2.2 0 0 0 4 0"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>',
   plug: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0V7zM12 17v5"/></svg>',
   thermo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></svg>',
@@ -672,8 +739,9 @@ async function homeyPoll() {
   clearTimeout(homeyTimer);
   if (!homeyOn()) return;
   try {
+    const prev = HY.devices;
     HY.devices = await homey('/manager/devices/device');
-    HY.err = null;
+    HY.err = null; diffEvents(prev, HY.devices);
     await homeyStatic();
     HY.users = await homey('/manager/users/user').catch(() => HY.users);
     if (!dash.auto) autoLayout();
@@ -737,7 +805,8 @@ function rtSubscribeAll() {
 }
 function applyCap(id, cap, value) {
   const o = HY.devices?.[id]?.capabilitiesObj?.[cap]; if (!o || o.value === value) return;
-  o.value = value; o.lastUpdated = new Date().toISOString(); deviceChanged(id);
+  const old = o.value; o.value = value; o.lastUpdated = new Date().toISOString(); deviceChanged(id);
+  onCapEvent(id, cap, value, old);
 }
 /* Alleen tegels verversen die van dit apparaat afhangen (in één animatieframe gebundeld). */
 const changed = new Set(); let changeRaf = 0;
@@ -747,10 +816,13 @@ function deviceChanged(id) {
     changeRaf = 0; const ids = new Set(changed); changed.clear();
     refreshTiles(t => tileDeps(t).some(d => ids.has(d)));
     if (state.sheet && sheetDeps().some(d => ids.has(d))) renderSheet();
+    renderAlerts();
   });
 }
 function tileDeps(t) {
   if (t.deviceId) return [t.deviceId];
+  if (t.type === 'energy') return [(dev(t.meterId) || findMeter())?.id, (dev(t.solarId) || findSolar())?.id].filter(Boolean);
+  if (t.type === 'solar') return [(dev(t.solarId) || findSolar())?.id].filter(Boolean);
   if (t.type === 'zone' && HY.zones) return zoneLights(t.zoneId).map(d => d.id);
   return [];
 }
@@ -886,9 +958,9 @@ let lp = null;
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest('.tile2[data-tid]');
   if (!el || state.edit || state.view !== 'home' || e.target.closest('button')) return;
-  const t = findTile(el.dataset.tid); if (!t || !['device', 'zone', 'chart'].includes(t.type)) return;
+  const t = findTile(el.dataset.tid); if (!t || !['device', 'zone', 'chart', 'energy', 'solar'].includes(t.type)) return;
   lp = { x: e.clientX, y: e.clientY, fired: false };
-  lp.timer = setTimeout(() => { lp.fired = true; navigator.vibrate?.(12); openDetail(t); }, 450);
+  lp.timer = setTimeout(() => { lp.fired = true; navigator.vibrate?.(12); openDetail(t.type === 'energy' ? { type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id } : t.type === 'solar' ? { type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id } : t); }, 450);
 });
 document.addEventListener('pointermove', e => { if (lp && !lp.fired && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 12) { clearTimeout(lp.timer); lp = null; } });
 ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { if (lp) clearTimeout(lp.timer); }));
@@ -920,7 +992,7 @@ const numericCaps = d => Object.entries(d?.capabilitiesObj || {}).filter(([, o])
 const CLASS_ICON = { light: 'bulb', socket: 'plug', thermostat: 'thermo', sensor: 'bolt', coffeemachine: 'cup', fan: 'fan', speaker: 'speaker', tv: 'tv' };
 
 /* ---------- Tegels tekenen ---------- */
-const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist'].includes(t.type);
+const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar'].includes(t.type);
 function tileClass(t) {
   const col = t.color && t.color !== 'white' ? ` colored c-${t.color}` : '';
   return `tile2 t-${t.type} s-${t.size || '1x1'}${col}`;
@@ -947,8 +1019,9 @@ function renderDashTop() {
     ? `${pages}<button class="tb" data-dash="addpage">+ Pagina</button><span class="sp"></span>
        <button class="tb" data-dash="rename">Naam wijzigen</button>${dash.pages.length > 1 ? '<button class="tb" data-dash="delpage">Pagina verwijderen</button>' : ''}
        <button class="tb primary" data-dash="done">Klaar</button>`
-    : `${pages}<span class="sp"></span>${warn}<button class="tb" data-dash="edit">✎ Bewerken</button>
+    : `${pages}<div class="alerts" id="alerts"></div>${warn}<button class="tb" data-dash="edit">✎ Bewerken</button>
        ${isLoggedIn() ? '' : `<button class="tb" data-view="settings" aria-label="Instellingen">${I.gear}</button>`}`;
+  renderAlerts();
 }
 function sizeRows() {
   const tiles = $('#tiles'), main = $('#main'); if (!tiles) return;
@@ -997,6 +1070,8 @@ const TILE = {
   device: (t, el) => {
     setGlow(el, t, null);
     const d = dev(t.deviceId); if (!d) return HY.devices ? `<div class="muted">Apparaat niet gevonden</div>` : needHomey();
+    const kd = !t.cap && kindOf(d); el.classList.toggle('has-snap', false);
+    if (kd && SMART[kd]) return SMART[kd](t, d, el);
     const icon = `<div class="corner">${I[CLASS_ICON[d.class]] || I.bolt}</div>`;
     if (d.capabilitiesObj?.target_temperature) {
       const cur = capv(d, 'measure_temperature'), tgt = capv(d, 'target_temperature');
@@ -1108,6 +1183,238 @@ function speakerHTML() {
 }
 function markQuickPlaying() { refreshTiles(t => ['spotify', 'speaker', 'playlist'].includes(t.type)); }
 
+/* =========================================================================
+   FASE 2: slimme apparaten, "Nu belangrijk", deurbel, energie en zon
+   ========================================================================= */
+const capByPrefix = (d, p) => Object.keys(d?.capabilitiesObj || {}).find(k => k === p || k.startsWith(p + '.'));
+const capTitle = (d, c, v) => d?.capabilitiesObj?.[c]?.values?.find(x => x.id === v)?.title || v;
+/* "02:15" (uu:mm, LG) of "226:00" (mm:ss, Home Connect) → minuten */
+function toMin(s, kind) {
+  const m = String(s || '').match(/^(\d+):(\d+)/); if (!m) return null;
+  return kind === 'hm' ? +m[1] * 60 + +m[2] : +m[1] + Math.round(+m[2] / 60);
+}
+const fmtShort = m => m == null ? '' : m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} u` : `${m} min`;
+const fmtMin = m => m == null ? '' : m >= 60 ? `${Math.floor(m / 60)} u ${String(m % 60).padStart(2, '0')} min` : `${m} min`;
+const clockAt = m => { const d = new Date(Date.now() + m * 60e3); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+/* Herken soorten apparaten aan hun mogelijkheden */
+function kindOf(d) {
+  const c = d?.capabilitiesObj || {};
+  if (c.vacuumcleaner_state) return 'vacuum';
+  if (capByPrefix(d, 'lg_washer_current_state') || capByPrefix(d, 'lg_dryer_current_state')) return 'lgwasher';
+  if (c['bshc_string.remaining_time'] || c['bshc_string.progress']) return 'homeconnect';
+  if (c.CMD_SET_ARMING) return 'alarm';
+  if (c.NTFY_PRESS_DOORBELL || d.class === 'doorbell') return 'doorbell';
+  return null;
+}
+/* Programma-status van wasmachine / vaatwasser */
+function applianceInfo(d) {
+  const k = kindOf(d), c = d.capabilitiesObj;
+  if (k === 'lgwasher') {
+    const sc = capByPrefix(d, 'lg_washer_current_state') || capByPrefix(d, 'lg_dryer_current_state'), st = c[sc].value;
+    const rem = toMin(c[capByPrefix(d, 'lg_remain_time')]?.value, 'hm'), tot = toMin(c[capByPrefix(d, 'lg_total_time')]?.value, 'hm');
+    const idle = ['POWER_OFF', 'INITIAL', 'SLEEP'].includes(st), done = st === 'END', planned = st === 'RESERVED';
+    const prog = !idle && !done && tot ? Math.max(0, Math.min(100, Math.round((1 - (rem || 0) / tot) * 100))) : done ? 100 : 0;
+    return { running: !idle && !done && !planned, done, planned, idle, label: capTitle(d, sc, st), rem, prog, err: st === 'ERROR' || !!c.alarm_generic?.value };
+  }
+  if (k === 'homeconnect') {
+    const prog = parseInt(c['bshc_string.progress']?.value) || 0, rem = toMin(c['bshc_string.remaining_time']?.value, 'ms');
+    const on = c.onoff ? !!c.onoff.value : true;
+    const running = on && prog > 0 && prog < 100, done = prog >= 100;
+    return { running, done, planned: on && !running && !done && rem > 0, idle: !on, label: running ? 'Bezig' : done ? 'Klaar' : on ? 'Aan, niet gestart' : 'Uit', rem, prog, err: false };
+  }
+  return null;
+}
+const VAC_NL = { cleaning: 'Aan het zuigen', stopped: 'Gepauzeerd', docked: 'In het dock', charging: 'Aan het laden' };
+
+/* ---------- Slimme apparaat-tegels ---------- */
+function progressRing(p, size = 64) {
+  const r = 26, c = 2 * Math.PI * r;
+  return `<svg class="ring" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><circle cx="32" cy="32" r="${r}" class="bgc"/>
+    <circle cx="32" cy="32" r="${r}" class="fgc" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p / 100)}" transform="rotate(-90 32 32)"/></svg>`;
+}
+const SMART = {
+  lgwasher: (t, d) => applianceHTML(t, d, I.washer),
+  homeconnect: (t, d) => applianceHTML(t, d, I.dish),
+  vacuum: (t, d) => {
+    const c = d.capabilitiesObj, st = c.vacuumcleaner_state.value, bat = c.measure_battery?.value, prog = c.dreame_cleaning_progress?.value;
+    const room = c.dreame_current_room?.value, cleaning = st === 'cleaning';
+    const warn = cleaning ? null : vacuumWarnings(d)[0];
+    return `<div class="corner">${I.vacuum}</div>
+      <div class="big">${cleaning && prog != null ? prog + '%' : bat != null ? Math.round(bat) + '%' : '–'}</div>
+      <div class="name">${esc(t.label || d.name)}</div>
+      <div class="sub2 ${warn ? 'warn-t' : ''}">${esc(warn || (VAC_NL[st] || st) + (cleaning && room && room !== '-' ? ' · ' + room : cleaning ? '' : ' · accu'))}</div>
+      <div class="seg">${cleaning ? `<button data-tact="vac" data-v="stopped" data-tid="${t.id}">Pauze</button>` : `<button data-tact="vac" data-v="cleaning" data-tid="${t.id}">Start</button>`}
+        <button data-tact="vac" data-v="docked" data-tid="${t.id}">Naar dock</button></div>`;
+  },
+  alarm: (t, d) => {
+    const c = d.capabilitiesObj, v = c.CMD_SET_ARMING.value, alarm = !!c.alarm_generic?.value;
+    const opts = [['home', 'Thuis'], ['away', 'Afwezig'], ['disarmed', 'Uit']].filter(([id]) => c.CMD_SET_ARMING.values?.some(x => x.id === id) ?? true);
+    return `<div class="corner">${I.shield}</div><div class="big ${alarm ? 'warn-t' : ''}">${alarm ? 'ALARM' : esc(capTitle(d, 'CMD_SET_ARMING', v))}</div>
+      <div class="name">${esc(t.label || d.name)}</div><div class="sub2">Beveiligingsmodus</div>
+      <div class="seg">${opts.map(([id, l]) => `<button data-tact="arm" data-v="${id}" data-tid="${t.id}" aria-pressed="${v === id}">${l}</button>`).join('')}</div>`;
+  },
+  doorbell: (t, d, el) => {
+    const c = d.capabilitiesObj, snap = c.CMD_SNAPSHOT?.value, last = c.NTFY_PRESS_DOORBELL?.lastUpdated;
+    const motion = !!c.NTFY_MOTION_DETECTION?.value || !!c.NTFY_FACE_DETECTION?.value;
+    const ok = /^(https?:|data:image)/.test(snap || '');
+    el.classList.toggle('has-snap', ok);
+    return `${ok ? `<img class="snap" src="${esc(snap)}" alt="" onerror="this.remove()">` : ''}<div class="corner">${I.bell}</div>
+      <div class="big">${motion ? 'Beweging' : 'Rustig'}</div><div class="name">${esc(t.label || d.name)}</div>
+      <div class="sub2">${last ? 'Laatst gebeld ' + sinceText(last) : ''}${c.measure_battery?.value != null ? (last ? ' · ' : '') + 'accu ' + Math.round(c.measure_battery.value) + '%' : ''}</div>`;
+  },
+};
+function applianceHTML(t, d, icon) {
+  const a = applianceInfo(d);
+  const sub = a.running ? `${esc(a.label)} · ${a.prog}% · klaar om ${clockAt(a.rem || 0)}` : a.planned && a.rem ? `Programma ${fmtMin(a.rem)}` : esc(a.label);
+  return `<div class="appl"><div class="ring-wrap">${progressRing(a.running ? a.prog : a.done ? 100 : 0)}<span>${icon}</span></div>
+      <div style="min-width:0"><div class="big" style="font-size:clamp(24px,2.4vw,36px)">${a.running ? fmtShort(a.rem) : a.done ? 'Klaar' : a.idle ? 'Uit' : esc(a.label)}</div></div></div>
+    <div class="name">${esc(t.label || d.name)}</div><div class="sub2 ${a.err ? 'warn-t' : ''}">${a.err ? 'Vraagt aandacht' : sub}</div>`;
+}
+function sinceText(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60e3);
+  if (isNaN(m)) return '';
+  if (m < 1) return 'zojuist'; if (m < 60) return m + ' min geleden'; if (m < 1440) return Math.round(m / 60) + ' uur geleden';
+  return new Date(iso).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+}
+function vacuumWarnings(d) {
+  const c = d.capabilitiesObj, w = [];
+  if (c.dreame_error?.value && !/^(none|no error|)$/i.test(c.dreame_error.value)) w.push('Fout: ' + c.dreame_error.value);
+  if (['low_water', 'no_water'].includes(c.dreame_water_tank?.value)) w.push(c.dreame_water_tank.value === 'no_water' ? 'Watertank leeg' : 'Watertank bijna leeg');
+  if (c.dreame_dirty_water_tank?.value === 'not_installed_or_full') w.push('Vuilwatertank vol');
+  if (c.dreame_dust_bag?.value === 'full') w.push('Stofzak vol');
+  return w;
+}
+
+/* ---------- Energiestroom en zonneprognose ---------- */
+const findMeter = () => Object.values(HY.devices || {}).find(d => d.capabilitiesObj?.['meter_power.imported'] && d.capabilitiesObj?.measure_power);
+const findSolar = () => Object.values(HY.devices || {}).find(d => d.capabilitiesObj?.measure_pvf_power_now) || Object.values(HY.devices || {}).find(d => d.class === 'solarpanel');
+const kw = w => Math.abs(w) >= 1000 ? (w / 1000).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + ' kW' : Math.round(w) + ' W';
+const num = (v, dec = 1) => v == null ? '–' : Number(v).toLocaleString('nl-NL', { maximumFractionDigits: dec });
+TILE.energy = (t) => {
+  if (!HY.devices) return needHomey();
+  const m = dev(t.meterId) || findMeter(), s = dev(t.solarId) || findSolar();
+  if (!m) return '<div class="muted">Geen energiemeter gevonden</div>';
+  const grid = capv(m, 'measure_power') ?? 0, sun = s ? (capv(s, 'measure_pvf_power_now') ?? capv(s, 'measure_power') ?? 0) : 0;
+  const house = Math.max(0, grid + sun), exp = grid < 0;
+  const speed = w => Math.max(0.6, 3 - Math.log10(Math.max(1, Math.abs(w))) * 0.8).toFixed(2) + 's';
+  const tariff = capv(m, 'current_tariff');
+  return `<div class="flow">
+      <div class="node sun ${sun > 5 ? 'act' : ''}">${I.sun}<b>${kw(sun)}</b><span>Zon</span></div>
+      <div class="pipe ${sun > 5 ? 'on' : ''}" style="--spd:${speed(sun)}"></div>
+      <div class="node home">${I.home}<b>${kw(house)}</b><span>Huis</span></div>
+      <div class="pipe ${Math.abs(grid) > 5 ? 'on' : ''} ${exp ? 'rev' : ''}" style="--spd:${speed(grid)}"></div>
+      <div class="node grid ${exp ? 'exp' : ''}">${I.bolt}<b>${kw(Math.abs(grid))}</b><span>${exp ? 'Teruglevering' : 'Van het net'}</span></div></div>
+    <div class="today">Vandaag: <b>${num(capv(m, 'meter_power.imported_today'))} kWh</b> stroom${capv(m, 'meter_power.exported_today') ? ` · ${num(capv(m, 'meter_power.exported_today'))} kWh terug` : ''}${capv(m, 'meter_gas.today') != null ? ` · <b>${num(capv(m, 'meter_gas.today'))} m³</b> gas` : ''}${tariff != null ? ` · ${tariff == 1 ? 'daltarief' : 'normaal tarief'}` : ''}</div>`;
+};
+TILE.solar = (t) => {
+  if (!HY.devices) return needHomey();
+  const s = dev(t.solarId) || findSolar(); if (!s) return '<div class="muted">Geen zonnepanelen gevonden</div>';
+  const v = c => capv(s, c);
+  const days = [['Vandaag', v('meter_power.today') ?? v('measure_pvf_energy_today')], ['Morgen', v('measure_pvf_energy_tomorrow')], ['Overmorgen', v('measure_pvf_energy_day_after')]].filter(x => x[1] != null);
+  const max = Math.max(0.1, ...days.map(x => x[1]));
+  return `<div class="corner">${I.sun}</div><div class="big">${num(days[0]?.[1], 2)} <small>kWh</small></div>
+    <div class="sub2">vandaag${v('measure_pvf_energy_remaining') != null ? ' · nog ~' + num(v('measure_pvf_energy_remaining'), 2) + ' kWh' : ''}</div>
+    <div class="bars">${days.map(([l, val]) => `<div><i style="height:${Math.max(4, val / max * 100)}%"></i><span>${l}<br><b>${num(val, 2)}</b></span></div>`).join('')}</div>
+    ${v('pvf_best_window') ? `<div class="sub2">Beste moment: <b>${esc(v('pvf_best_window'))}</b></div>` : ''}`;
+};
+HOMEY_TYPES.push('energy', 'solar');
+
+/* ---------- "Nu belangrijk" ---------- */
+let dismissed; try { dismissed = JSON.parse(LS.get('dismissed') || '{}'); } catch { dismissed = {}; }
+function computeAlerts() {
+  const out = [], add = (key, level, text, devId) => { if (dismissed[key]) return; out.push({ key, level, text, devId }); };
+  for (const d of Object.values(HY.devices || {})) {
+    const c = d.capabilitiesObj || {}, k = kindOf(d), n = d.name.trim();
+    if (k === 'lgwasher' || k === 'homeconnect') {
+      const a = applianceInfo(d);
+      if (a.err) add(d.id + ':err', 'bad', `${n} vraagt aandacht`, d.id);
+      else if (a.running) add(d.id + ':run', 'info', `${n} · nog ${fmtMin(a.rem)}`, d.id);
+      else if (a.done) add(d.id + ':done:' + (c[capByPrefix(d, 'lg_washer_current_state')]?.lastUpdated || ''), 'good', `${n} is klaar`, d.id);
+    }
+    if (k === 'vacuum') {
+      if (c.vacuumcleaner_state.value === 'cleaning') add(d.id + ':run', 'info', `${n} is aan het zuigen${c.dreame_cleaning_progress?.value ? ' · ' + c.dreame_cleaning_progress.value + '%' : ''}`, d.id);
+      vacuumWarnings(d).forEach(w => add(d.id + ':' + w, 'warn', `${n}: ${w.toLowerCase()}`, d.id));
+    }
+    if (k === 'alarm' && c.alarm_generic?.value) add(d.id + ':alarm', 'bad', `Alarm: ${n}`, d.id);
+    if (k === 'doorbell' && (c.NTFY_MOTION_DETECTION?.value || c.NTFY_FACE_DETECTION?.value)) add(d.id + ':motion', 'info', c.NTFY_FACE_DETECTION?.value ? 'Persoon bij de voordeur' : 'Beweging bij de voordeur', d.id);
+    if (c.measure_battery && c.measure_battery.value != null && c.measure_battery.value <= 15 && k !== 'vacuum')
+      add(d.id + ':bat', 'warn', `${n}: batterij ${Math.round(c.measure_battery.value)}%`, d.id);
+    if (c.alarm_battery?.value) add(d.id + ':batalarm', 'warn', `${n}: batterij bijna leeg`, d.id);
+    if (['fridge', 'fridge_and_freezer'].includes(d.class) && c.measure_temperature?.value > 8) add(d.id + ':warm', 'bad', `${n} is ${num(c.measure_temperature.value)}°`, d.id);
+    if (c.alarm_water?.value) add(d.id + ':water', 'bad', `Lekkage: ${n}`, d.id);
+    if (c.alarm_smoke?.value) add(d.id + ':smoke', 'bad', `Rook: ${n}`, d.id);
+  }
+  const s = findSolar(), sur = s && capv(s, 'measure_pvf_surplus_now');
+  if (sur > 800) add('solar:surplus', 'good', `${kw(sur)} zonne-overschot: goed moment voor de was`, s.id);
+  const order = { bad: 0, warn: 1, info: 2, good: 3 };
+  return out.sort((a, b) => order[a.level] - order[b.level]);
+}
+function renderAlerts() {
+  const el = $('#alerts'); if (!el) return;
+  const list = HY.devices ? computeAlerts() : [];
+  el.innerHTML = list.map(a => `<span class="chip lv-${a.level}"><button class="chip-main" data-alert-dev="${a.devId}">${esc(a.text)}</button>${a.level !== 'bad' ? `<button class="chip-x" data-alert-x="${esc(a.key)}" aria-label="Verbergen">✕</button>` : ''}</span>`).join('');
+}
+function dismissAlert(key) {
+  dismissed[key] = Date.now() + 24 * 3600e3; saveDismissed(); renderAlerts();
+}
+function saveDismissed() { const now = Date.now(); for (const k in dismissed) if (dismissed[k] < now) delete dismissed[k]; LS.set('dismissed', JSON.stringify(dismissed)); }
+saveDismissed();
+
+/* ---------- Gebeurtenissen: deurbel ---------- */
+function onCapEvent(id, cap, value, old) {
+  if (value === true && old !== true && cap === 'NTFY_PRESS_DOORBELL') doorbellPopup(id, true);
+}
+let dingTimer;
+function doorbellPopup(id, rang) {
+  const d = dev(id); if (!d) return;
+  try { if (window.fully) { fully.turnScreenOn(); fully.bringToForeground?.(); } } catch {}
+  if (rang && LS.get('chime') !== 'off') chime();
+  const c = d.capabilitiesObj, snap = c.CMD_SNAPSHOT?.value, qr = c.CMD_DOORBELL_QUICK_RESPONSE;
+  let m = $('#bell'); if (!m) { m = document.createElement('div'); m.id = 'bell'; document.body.appendChild(m); }
+  const now = new Date();
+  m.innerHTML = `<div class="bell-card" role="alertdialog" aria-label="Deurbel">
+    <div class="bell-head">${I.bell}<div><b>${rang ? 'Er wordt aangebeld' : esc(d.name)}</b><span>${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${esc(d.name)}</span></div></div>
+    ${/^(https?:|data:image)/.test(snap || '') ? `<img src="${esc(snap)}${snap.startsWith('http') ? (snap.includes('?') ? '&' : '?') + 't=' + Date.now() : ''}" alt="Momentopname van de deurbel" onerror="this.outerHTML='<div class=nosnap>Geen beeld beschikbaar</div>'">` : '<div class="nosnap">Geen beeld beschikbaar</div>'}
+    ${qr?.setable && qr.values?.length ? `<div class="grp">Spraakbericht sturen</div><div class="qr">${qr.values.map(v => `<button data-bell-qr="${esc(v.id)}" data-did="${id}">${esc(v.title)}</button>`).join('')}</div>` : ''}
+    <button class="btn" data-bell-close style="width:100%;margin-top:14px">Sluiten</button></div>`;
+  clearTimeout(dingTimer); dingTimer = setTimeout(() => $('#bell')?.remove(), 90e3);
+}
+function chime() {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    [[659, 0], [523, 0.45]].forEach(([f, at]) => {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, ac.currentTime + at); g.gain.exponentialRampToValueAtTime(0.35, ac.currentTime + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + at + 1.1);
+      o.connect(g).connect(ac.destination); o.start(ac.currentTime + at); o.stop(ac.currentTime + at + 1.2);
+    });
+  } catch {}
+}
+/* Bij polling: vergelijk oude en nieuwe stand om gebeurtenissen te vinden */
+function diffEvents(oldD, newD) {
+  if (!oldD) return;
+  for (const [id, d] of Object.entries(newD)) {
+    const o = oldD[id]?.capabilitiesObj; if (!o) continue;
+    for (const [cap, x] of Object.entries(d.capabilitiesObj || {})) if (o[cap] && o[cap].value !== x.value) onCapEvent(id, cap, x.value, o[cap].value);
+  }
+}
+
+/* ---------- Voorstel-pagina voor het huishouden ---------- */
+function addHousePage() {
+  const devs = Object.values(HY.devices || {}), tiles = [];
+  const t = (o) => tiles.push({ id: uid(), size: '1x1', ...o });
+  if (findMeter()) t({ type: 'energy', size: '2x1' });
+  if (findSolar()) t({ type: 'solar', size: '1x1' });
+  devs.filter(d => kindOf(d) === 'alarm').forEach(d => t({ type: 'device', deviceId: d.id, color: 'dark' }));
+  devs.filter(d => ['lgwasher', 'homeconnect'].includes(kindOf(d))).forEach(d => t({ type: 'device', deviceId: d.id }));
+  devs.filter(d => kindOf(d) === 'vacuum').forEach(d => t({ type: 'device', deviceId: d.id }));
+  devs.filter(d => kindOf(d) === 'doorbell').forEach(d => t({ type: 'device', deviceId: d.id }));
+  devs.filter(d => ['fridge', 'fridge_and_freezer'].includes(d.class)).forEach(d => t({ type: 'device', deviceId: d.id, cap: 'measure_temperature' }));
+  if (!tiles.length) return toast('Geen geschikte apparaten gevonden', true);
+  dash.pages.push({ name: 'Huis', tiles }); dash.page = dash.pages.length - 1; saveDash(); closeModal(); renderHome();
+}
+
 /* ---------- Tik op een tegel ---------- */
 async function tileTap(t) {
   switch (t.type) {
@@ -1116,9 +1423,14 @@ async function tileTap(t) {
     case 'playlist': return quickPlay(t.uri);
     case 'device': {
       const d = dev(t.deviceId); if (!d) return;
+      const kd = !t.cap && kindOf(d);
+      if (kd === 'doorbell') return doorbellPopup(d.id, false);
+      if (kd) return openDetail(t);
       if (d.capabilitiesObj?.onoff && !d.capabilitiesObj?.target_temperature && !t.cap) return setCap(d.id, 'onoff', !capv(d, 'onoff'));
       return;
     }
+    case 'energy': return openDetail({ type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id });
+    case 'solar': return openDetail({ type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id });
     case 'zone': {
       const lights = zoneLights(t.zoneId); if (!lights.length) return;
       return zoneSet(t.zoneId, !lights.some(d => capv(d, 'onoff')));
@@ -1141,6 +1453,8 @@ async function tileAction(b) {
     const o = d.capabilitiesObj.target_temperature, v = Math.min(o.max ?? 35, Math.max(o.min ?? 4, Math.round((cur + Number(b.dataset.delta)) * 2) / 2));
     return setCap(d.id, 'target_temperature', v);
   }
+  if (b.dataset.tact === 'vac') return setCap(t.deviceId, 'vacuumcleaner_state', b.dataset.v);
+  if (b.dataset.tact === 'arm') return setCap(t.deviceId, 'CMD_SET_ARMING', b.dataset.v);
   if (b.dataset.tact === 'range') { t.range = b.dataset.range; saveDash(); refreshTiles(x => x.id === t.id); return loadChart(t, true); }
 }
 
@@ -1187,7 +1501,9 @@ function openPicker() {
     <div class="grp">Homey</div><div class="opt-grid">
       ${opt('device', '💡 Apparaat', 'Lamp, stekker, sensor, thermostaat')}${opt('zone', '🏠 Zone-lampen', 'Alle lampen in een ruimte')}
       ${opt('mood', '✨ Sfeer', 'Sfeer activeren')}${opt('flow', '⚡ Flow', 'Flow starten')}
-      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}</div>`);
+      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}
+      ${opt('energy', '⚡ Energiestroom', 'Zon → huis → net, vandaag')}${opt('solar', '☀️ Zonneprognose', 'Vandaag, morgen, beste moment')}</div>
+    <div class="grp">Snel</div><div class="opt-grid">${opt('housepage', '🏡 Huis-pagina', 'Nieuwe pagina met energie, apparaten, alarm en deurbel')}</div>`);
 }
 function pickList(title, items, back = 'menu') {
   openModal(`${sheetHead(title, back)}<input id="pf" type="search" placeholder="Zoeken…" aria-label="Zoeken">
@@ -1211,6 +1527,9 @@ async function pick(k) {
   const devs = Object.values(HY.devices).sort((a, b) => zname(a.zone).localeCompare(zname(b.zone)) || a.name.localeCompare(b.name));
   const grouped = (list, map) => { const out = []; let last; for (const d of list) { const g = zname(d.zone); if (g !== last) { out.push({ grp: g || 'Zonder zone' }); last = g; } out.push(map(d)); } return out; };
   if (k === 'presence') return addTile({ type: 'presence' });
+  if (k === 'energy') return addTile({ type: 'energy', size: '2x1' });
+  if (k === 'solar') return addTile({ type: 'solar' });
+  if (k === 'housepage') return addHousePage();
   if (k === 'device') return pickList('Kies een apparaat', grouped(devs, d => ({ label: d.name, sub: fmtCap(d, mainCap(d)), val: { type: 'device', deviceId: d.id } })));
   if (k === 'zone') return pickList('Kies een zone', Object.values(HY.zones).map(z => ({ label: z.name, sub: `${zoneLights(z.id).length} lampen`, val: { type: 'zone', zoneId: z.id } })));
   if (k === 'mood') { const ms = Object.values(HY.moods || {});
@@ -1614,6 +1933,10 @@ document.addEventListener('click', async e => {
   }
   try {
     if (b.hasAttribute('data-setup')) { closeModal(); return renderSetup(); }
+    if (b.dataset.alertX) return dismissAlert(b.dataset.alertX);
+    if (b.dataset.alertDev) { const d = dev(b.dataset.alertDev); if (d) { if (kindOf(d) === 'doorbell') return doorbellPopup(d.id, false); return openDetail({ type: 'device', deviceId: d.id }); } return; }
+    if (b.hasAttribute('data-bell-close')) { clearTimeout(dingTimer); return $('#bell')?.remove(); }
+    if (b.dataset.bellQr) { try { await homey(`/manager/devices/device/${b.dataset.did}/capability/CMD_DOORBELL_QUICK_RESPONSE`, { method: 'PUT', body: { value: b.dataset.bellQr } }); toast('Bericht afgespeeld'); } catch (err) { toast(err.message, true); } return; }
     if (b.dataset.page) { dash.page = +b.dataset.page; saveDash(); return renderHome(); }
     if (b.dataset.dash) return dashAction(b.dataset.dash);
     if (b.dataset.edit) return editAction(b.dataset.edit, b.dataset.tid);
