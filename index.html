@@ -182,6 +182,50 @@
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .2s; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
   .switch.on { background: rgba(255,255,255,.45); } .tile2:not(.colored) .switch.on { background: #22c55e; }
   .switch.on::after { left: 25px; }
+  /* Lampgloed, live-indicator, getal-animatie */
+  .tile2.lit { background: linear-gradient(150deg, color-mix(in srgb, var(--glow) 38%, #fff) 0%, #fff 75%); transition: background .4s; }
+  .tile2.lit .corner { color: color-mix(in srgb, var(--glow) 80%, #000); filter: drop-shadow(0 0 8px var(--glow)); }
+  .tile2.lit .switch.on { background: color-mix(in srgb, var(--glow) 75%, #888) !important; }
+  .big.bump { animation: bump .5s ease-out; }
+  @keyframes bump { 0% { transform: translateY(6px); opacity: .3; } 100% { transform: none; opacity: 1; } }
+  .dash-top .live { font-size: 13px; font-weight: 600; color: #7b818a; display: inline-flex; align-items: center; gap: 6px; }
+  .dash-top .live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #b8bcc2; }
+  .dash-top .live.on { color: #15803d; } .dash-top .live.on::before { background: #22c55e; animation: pulse 2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.6); } 100% { box-shadow: 0 0 0 8px rgba(34,197,94,0); } }
+  .tile2[data-tid] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+  /* Detailvenster */
+  .modal:has(.detail) { place-items: end center; padding: 0; }
+  .sheet.detail { width: min(720px, 100%); border-radius: 22px 22px 0 0; padding: 22px 24px 30px; animation: up .25s ease-out; }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+  .sheet .switch { position: relative; right: auto; bottom: auto; flex: none; }
+  .sheet .switch.on { background: #22c55e; }
+  .switch.sm { width: 44px; height: 26px; } .switch.sm::after { width: 20px; height: 20px; } .switch.sm.on::after { left: 21px; }
+  .big-toggle { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; background: #f2f3f5; margin-bottom: 14px; }
+  .big-toggle.on { background: linear-gradient(150deg, color-mix(in srgb, var(--glow, #22c55e) 35%, #fff), #f7f7f8); }
+  .big-toggle > span { width: 34px; height: 34px; color: #6b7280; } .big-toggle b { flex: 1; font-size: 22px; }
+  .ctl-row { display: grid; grid-template-columns: auto 1fr 52px; align-items: center; gap: 12px; margin: 10px 0; font-size: 15px; }
+  .ctl-row b { text-align: right; font-weight: 600; font-size: 14px; }
+  .ctl-row input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 34px; border-radius: 12px; background: #e8eaee; margin: 0; }
+  .ctl-row input[type=range].ct { background: linear-gradient(90deg, #cfe3ff, #fff3e0, #ffb35c); }
+  .ctl-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 10px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .ctl-row input[type=range]::-moz-range-thumb { width: 30px; height: 30px; border-radius: 10px; background: #fff; border: 0; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .swatches { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+  .sw { width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(0,0,0,.08); }
+  .sw.white { background: radial-gradient(circle, #fff, #ffe2b8); }
+  .thermo-big { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 6px 0 14px; }
+  .thermo-big > div > b { font-size: 40px; font-weight: 300; }
+  .thermo-big .stepper { margin: 0; flex: 0 1 260px; }
+  .caps { border-top: 1px solid #eceef1; margin-top: 8px; }
+  .cap-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eceef1; font-size: 15px; }
+  .cap-row span { color: #6b7280; } .cap-row b { font-weight: 600; text-align: right; }
+  .sheet-chart { margin-top: 16px; } .sheet-chart svg.line { width: 100%; height: 120px; display: block; margin-top: 6px; }
+  .lights { display: grid; gap: 10px; }
+  .light { padding: 12px 14px; border-radius: 14px; background: #f4f5f7; }
+  .light.on { background: linear-gradient(150deg, color-mix(in srgb, var(--glow, #ffd28a) 32%, #fff), #f7f7f8); }
+  .lh { display: flex; align-items: center; gap: 12px; } .lh > div { flex: 1; } .lh .muted { font-size: 13px; }
+  .lh .bulb { width: 26px; height: 26px; color: #9ca3af; } .light.on .bulb { color: color-mix(in srgb, var(--glow, #f59e0b) 80%, #000); }
+  .light .ctl-row { grid-template-columns: 0 1fr 52px; margin: 8px 0 0; gap: 0 12px; }
   .stepper { display: flex; align-items: center; justify-content: space-between; margin-top: auto; background: #f2f3f5; border-radius: 14px; padding: 4px; }
   .tile2.colored .stepper { background: rgba(255,255,255,.18); }
   .stepper button { width: 48px; height: 44px; border-radius: 10px; font-size: 26px; line-height: 1; }
@@ -633,9 +677,11 @@ async function homeyPoll() {
     await homeyStatic();
     HY.users = await homey('/manager/users/user').catch(() => HY.users);
     if (!dash.auto) autoLayout();
+    homeyRealtime(); rtSubscribeAll();
   } catch (e) { HY.err = e.message; }
   if (state.view === 'home') { refreshTiles(t => HOMEY_TYPES.includes(t.type)); renderDashTop(); }
-  homeyTimer = setTimeout(homeyPoll, document.hidden || state.view !== 'home' ? 20000 : 4000);
+  if (state.sheet) renderSheet();
+  homeyTimer = setTimeout(homeyPoll, RT.live ? 60000 : document.hidden || state.view !== 'home' ? 20000 : 4000);
 }
 const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence'];
 const dev = id => HY.devices?.[id];
@@ -647,11 +693,207 @@ function zoneTree(zoneId) {
 }
 const zoneLights = zoneId => { const ids = zoneTree(zoneId); return Object.values(HY.devices || {}).filter(d => ids.has(d.zone) && (d.class === 'light' || d.virtualClass === 'light') && d.capabilitiesObj?.onoff); };
 async function setCap(id, cap, value) {
-  const d = dev(id); if (d?.capabilitiesObj?.[cap]) d.capabilitiesObj[cap].value = value;
-  refreshTiles(t => HOMEY_TYPES.includes(t.type));
+  applyCap(id, cap, value);
   try { await homey(`/manager/devices/device/${id}/capability/${cap}`, { method: 'PUT', body: { value } }); }
   catch (e) { toast(e.message, true); setTimeout(homeyPoll, 300); }
 }
+
+/* ---------- Live-verbinding met Homey (zelfde methode als de Homey-app: socket.io) ---------- */
+const RT = { sock: null, ns: null, live: false, err: null, subs: new Set() };
+const loadScript = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Kon ' + src + ' niet laden')); document.head.appendChild(s); });
+function setLive(v) { if (RT.live === v) return; RT.live = v; renderDashTop(); if (!v) { clearTimeout(homeyTimer); homeyTimer = setTimeout(homeyPoll, 4000); } }
+async function homeyRealtime() {
+  if (RT.sock || !homeyOn() || LS.get('hLive') === 'off') return;
+  const base = LS.get('hBase').trim().replace(/\/+$/, ''), token = LS.get('hKey').trim();
+  try {
+    if (!window.io) await loadScript(window.SOCKET_IO_URL || 'https://cdn.jsdelivr.net/npm/socket.io-client@2.5.0/dist/socket.io.slim.js');
+    let homeyId = null;
+    try { homeyId = (await fetch(base + '/api/manager/system/ping')).headers.get('X-Homey-ID'); } catch {}
+    const sock = io(base, { transports: ['websocket'], reconnection: true, reconnectionDelayMax: 15000 });
+    RT.sock = sock;
+    sock.on('connect', () => sock.emit('handshakeClient', { token, homeyId }, (err, res) => {
+      if (err || !res?.namespace) { RT.err = err?.message || String(err || 'geen namespace'); return setLive(false); }
+      if (RT.ns) { RT.ns.removeAllListeners(); RT.ns.close(); }
+      const ns = sock.io.socket(res.namespace); RT.ns = ns; RT.subs.clear();
+      ns.on('connect', () => { RT.err = null; setLive(true); rtSubscribeAll(); });
+      ns.on('disconnect', () => { RT.subs.clear(); setLive(false); });
+      if (!ns.connected) ns.open();
+    }));
+    sock.on('disconnect', () => setLive(false));
+    sock.on('connect_error', e => { RT.err = e?.message || 'verbinding mislukt'; setLive(false); });
+  } catch (e) { RT.err = e.message; }
+}
+function rtSubscribeAll() {
+  const ns = RT.ns; if (!ns?.connected || !HY.devices) return;
+  for (const id of Object.keys(HY.devices)) {
+    const uri = 'homey:device:' + id; if (RT.subs.has(uri)) continue;
+    RT.subs.add(uri);
+    ns.on(uri, (event, data) => {
+      if (event === 'capability' && data?.capabilityId) applyCap(id, data.capabilityId, data.value);
+      else if (event === 'update' && data?.id) { HY.devices[id] = { ...HY.devices[id], ...data }; deviceChanged(id); }
+    });
+    ns.emit('subscribe', uri, err => { if (err) RT.subs.delete(uri); });
+  }
+}
+function applyCap(id, cap, value) {
+  const o = HY.devices?.[id]?.capabilitiesObj?.[cap]; if (!o || o.value === value) return;
+  o.value = value; o.lastUpdated = new Date().toISOString(); deviceChanged(id);
+}
+/* Alleen tegels verversen die van dit apparaat afhangen (in één animatieframe gebundeld). */
+const changed = new Set(); let changeRaf = 0;
+function deviceChanged(id) {
+  changed.add(id);
+  if (!changeRaf) changeRaf = requestAnimationFrame(() => {
+    changeRaf = 0; const ids = new Set(changed); changed.clear();
+    refreshTiles(t => tileDeps(t).some(d => ids.has(d)));
+    if (state.sheet && sheetDeps().some(d => ids.has(d))) renderSheet();
+  });
+}
+function tileDeps(t) {
+  if (t.deviceId) return [t.deviceId];
+  if (t.type === 'zone' && HY.zones) return zoneLights(t.zoneId).map(d => d.id);
+  return [];
+}
+
+/* Kleur van een lamp (voor de gloed op de tegel) */
+function lightColor(d) {
+  if (!d || !capv(d, 'onoff')) return null;
+  const c = d.capabilitiesObj, h = c.light_hue?.value, s = c.light_saturation?.value;
+  if (c.light_mode?.value === 'color' && h != null) return `hsl(${Math.round(h * 360)} ${Math.round((s ?? 1) * 90)}% 60%)`;
+  const k = c.light_temperature?.value ?? 0.6;   // 0 = koel, 1 = warm
+  const mix = (a, b) => Math.round(a + (b - a) * k);
+  return `rgb(${mix(190, 255)} ${mix(215, 170)} ${mix(255, 80)})`;
+}
+function setGlow(el, t, color) {
+  const lit = !!color && (!t.color || t.color === 'white');
+  el.classList.toggle('lit', lit);
+  if (lit) el.style.setProperty('--glow', color); else el.style.removeProperty('--glow');
+}
+
+/* ---------- Detailvenster (lang indrukken op een tegel) ---------- */
+function openDetail(t) {
+  if (!t) return;
+  if (['device', 'chart'].includes(t.type) && dev(t.deviceId)) state.sheet = { kind: 'device', id: t.deviceId, cap: t.cap };
+  else if (t.type === 'zone' && HY.zones?.[t.zoneId]) state.sheet = { kind: 'zone', id: t.zoneId };
+  else return;
+  renderSheet(true);
+}
+const sheetDeps = () => !state.sheet ? [] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
+function pct(v) { return Math.round((v ?? 0) * 100); }
+function lightControls(d, compact) {
+  const c = d.capabilitiesObj, on = !!c.onoff?.value;
+  let h = '';
+  if (c.dim) h += `<div class="ctl-row"><span>${compact ? '' : 'Helderheid'}</span><input type="range" min="1" max="100" value="${pct(c.dim.value) || 1}"
+      data-did="${d.id}" data-cap="dim" data-scale="100" aria-label="Helderheid ${esc(d.name)}"><b>${on ? pct(c.dim.value) + '%' : 'uit'}</b></div>`;
+  if (!compact && c.light_temperature) h += `<div class="ctl-row"><span>Kleurtemperatuur</span><input type="range" class="ct" min="0" max="100" value="${pct(c.light_temperature.value)}"
+      data-did="${d.id}" data-cap="light_temperature" data-scale="100" aria-label="Kleurtemperatuur"><b>${pct(c.light_temperature.value) > 50 ? 'warm' : 'koel'}</b></div>`;
+  if (!compact && c.light_hue && c.light_saturation) {
+    const sw = [[0, 1], [0.08, 1], [0.15, 1], [0.33, 1], [0.5, 0.8], [0.62, 1], [0.78, 0.9], [0.92, 0.8]];
+    h += `<div class="swatches"><button class="sw white" data-did="${d.id}" data-white aria-label="Wit licht"></button>${sw.map(([hu, sa]) =>
+      `<button class="sw" style="background:hsl(${hu * 360} ${sa * 100}% 55%)" data-did="${d.id}" data-hue="${hu}" data-sat="${sa}" aria-label="Kleur"></button>`).join('')}</div>`;
+  }
+  return h;
+}
+function renderSheet(open) {
+  const s = state.sheet; if (!s) return;
+  if (!open && !$('#modal')) { state.sheet = null; return; }
+  if (state.sheetDrag) return;          // niet verversen tijdens het schuiven
+  let html;
+  if (s.kind === 'zone') {
+    const z = HY.zones[s.id], lights = zoneLights(s.id), on = lights.filter(d => capv(d, 'onoff')).length;
+    html = `${sheetHead(esc(z?.name || 'Zone'))}<p class="muted" style="margin:-6px 0 12px">${on} van ${lights.length} lampen aan</p>
+      <div style="display:flex;gap:10px;margin-bottom:14px"><button class="btn" data-zone-all="1" data-zid="${s.id}">Alles aan</button>
+      <button class="btn ghost" data-zone-all="0" data-zid="${s.id}">Alles uit</button></div>
+      <div class="lights">${lights.map(d => { const lon = !!capv(d, 'onoff'), col = lightColor(d);
+        return `<div class="light ${lon ? 'on' : ''}" style="${col ? '--glow:' + col : ''}">
+          <div class="lh"><span class="bulb">${I.bulb}</span><div style="min-width:0"><b>${esc(d.name.trim())}</b>
+          <div class="muted">${esc(HY.zones[d.zone]?.name || '')}</div></div>
+          <button class="switch ${lon ? 'on' : ''}" data-did="${d.id}" data-toggle aria-label="${esc(d.name)} ${lon ? 'uit' : 'aan'}zetten"></button></div>
+          ${lightControls(d, true)}</div>`; }).join('') || '<p class="muted">Geen lampen in deze zone.</p>'}</div>`;
+  } else {
+    const d = dev(s.id); if (!d) return closeModal();
+    const c = d.capabilitiesObj || {}, isLight = d.class === 'light' || d.virtualClass === 'light';
+    let body = '';
+    if (c.onoff) body += `<div class="big-toggle ${c.onoff.value ? 'on' : ''}" style="${lightColor(d) ? '--glow:' + lightColor(d) : ''}">
+        <span>${I[CLASS_ICON[d.class]] || I.bolt}</span><b>${c.onoff.value ? 'Aan' : 'Uit'}</b>
+        <button class="switch ${c.onoff.value ? 'on' : ''}" data-did="${d.id}" data-toggle aria-label="Aan/uit"></button></div>`;
+    if (isLight) body += lightControls(d, false);
+    if (c.target_temperature) {
+      const tg = c.target_temperature.value;
+      body += `<div class="thermo-big"><div><div class="muted">Nu</div><b>${fmtCap(d, 'measure_temperature')}</b></div>
+        <div class="stepper"><button data-did="${d.id}" data-tstep="-0.5" aria-label="Lager">−</button><b>${tg != null ? Number(tg).toLocaleString('nl-NL') : '–'}°</b>
+        <button data-did="${d.id}" data-tstep="0.5" aria-label="Hoger">+</button></div></div>`;
+    }
+    const skip = new Set(['onoff', 'dim', 'light_hue', 'light_saturation', 'light_temperature', 'light_mode', 'target_temperature', ...(c.target_temperature ? ['measure_temperature'] : [])]);
+    const rows = Object.entries(c).filter(([k, o]) => !skip.has(k) && o.value != null && (o.getable !== false))
+      .map(([k, o]) => {
+        const val = typeof o.value === 'boolean' && o.setable ? `<button class="switch sm ${o.value ? 'on' : ''}" data-did="${d.id}" data-bcap="${esc(k)}" aria-label="${esc(o.title || k)}"></button>` : `<b>${esc(fmtCap(d, k))}</b>`;
+        return `<div class="cap-row"><span>${esc(o.title || k)}</span>${val}</div>`;
+      });
+    if (rows.length) body += `<div class="caps">${rows.join('')}</div>`;
+    const gc = s.cap && c[s.cap] ? s.cap : numericCaps(d).map(x => x.c).find(x => ['measure_power', 'measure_temperature', 'measure_pvf_power_now'].includes(x));
+    if (gc) { const ch = HY.charts['sheet:' + d.id + gc];
+      body += `<div class="sheet-chart"><div class="muted">${esc(c[gc].title || gc)} · laatste 24 uur</div>${ch?.values?.length > 1 ? sparkline(ch.values) : '<div class="muted">Laden…</div>'}</div>`;
+      if (!ch) loadSheetChart(d.id, gc); }
+    html = `${sheetHead(esc(d.name.trim()))}<p class="muted" style="margin:-6px 0 12px">${esc(HY.zones?.[d.zone]?.name || '')}</p>${body}`;
+  }
+  const keepScroll = $('#modal .sheet')?.scrollTop;
+  openModal(html);
+  $('#modal .sheet').classList.add('detail');
+  if (keepScroll) $('#modal .sheet').scrollTop = keepScroll;
+}
+async function loadSheetChart(id, cap) {
+  const key = 'sheet:' + id + cap; HY.charts[key] = { values: [] };
+  try { const r = await homey(`/manager/insights/log/homey:device:${id}/${cap}/entry?resolution=last24Hours`); HY.charts[key] = { values: Array.isArray(r) ? r : r?.values || [] }; }
+  catch { HY.charts[key] = { values: [] }; }
+  if (state.sheet?.id === id) renderSheet();
+}
+/* Schuifregelaars: tijdens schuiven max. 4x per seconde versturen, bij loslaten de eindwaarde. */
+const sendTimers = {};
+function sliderSend(inp, final) {
+  const id = inp.dataset.did, cap = inp.dataset.cap, v = inp.value / (+inp.dataset.scale || 1);
+  const b = inp.parentElement.querySelector('b'); if (b) b.textContent = cap === 'dim' ? inp.value + '%' : inp.value > 50 ? 'warm' : 'koel';
+  const key = id + cap; clearTimeout(sendTimers[key]);
+  const go = () => { if (cap === 'dim' && !capv(dev(id), 'onoff')) applyCap(id, 'onoff', true); setCap(id, cap, v); };
+  if (final) go(); else sendTimers[key] = setTimeout(go, 250);
+}
+document.addEventListener('input', e => { if (e.target.matches('#modal input[type=range][data-cap]')) { state.sheetDrag = true; sliderSend(e.target, false); } });
+document.addEventListener('change', e => { if (e.target.matches('#modal input[type=range][data-cap]')) { state.sheetDrag = false; sliderSend(e.target, true); } });
+document.addEventListener('pointerup', () => { if (state.sheetDrag) setTimeout(() => { state.sheetDrag = false; }, 400); });
+async function sheetAction(b) {
+  const id = b.dataset.did, d = dev(id);
+  if (b.hasAttribute('data-toggle')) return setCap(id, 'onoff', !capv(d, 'onoff'));
+  if (b.dataset.bcap) return setCap(id, b.dataset.bcap, !capv(d, b.dataset.bcap));
+  if (b.dataset.tstep) { const o = d.capabilitiesObj.target_temperature;
+    return setCap(id, 'target_temperature', Math.min(o.max ?? 35, Math.max(o.min ?? 4, Math.round((Number(o.value ?? 20) + +b.dataset.tstep) * 2) / 2))); }
+  if (b.dataset.hue != null) { if (d.capabilitiesObj.light_mode) applyCap(id, 'light_mode', 'color');
+    if (!capv(d, 'onoff')) setCap(id, 'onoff', true);
+    await setCap(id, 'light_saturation', +b.dataset.sat); return setCap(id, 'light_hue', +b.dataset.hue); }
+  if (b.hasAttribute('data-white')) { if (d.capabilitiesObj.light_mode) setCap(id, 'light_mode', 'temperature');
+    if (!capv(d, 'onoff')) setCap(id, 'onoff', true); return; }
+  if (b.dataset.zoneAll != null) return zoneSet(b.dataset.zid, b.dataset.zoneAll === '1');
+}
+async function zoneSet(zoneId, target) {
+  const lights = zoneLights(zoneId); if (!lights.length) return;
+  lights.forEach(d => applyCap(d.id, 'onoff', target));
+  const res = await Promise.allSettled(lights.map(d => homey(`/manager/devices/device/${d.id}/capability/onoff`, { method: 'PUT', body: { value: target } })));
+  const bad = res.filter(r => r.status === 'rejected').length;
+  if (bad) { toast(`${bad} lamp(en) reageerden niet`, true); homeyPoll(); }
+}
+
+/* Lang indrukken herkennen */
+let lp = null;
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.tile2[data-tid]');
+  if (!el || state.edit || state.view !== 'home' || e.target.closest('button')) return;
+  const t = findTile(el.dataset.tid); if (!t || !['device', 'zone', 'chart'].includes(t.type)) return;
+  lp = { x: e.clientX, y: e.clientY, fired: false };
+  lp.timer = setTimeout(() => { lp.fired = true; navigator.vibrate?.(12); openDetail(t); }, 450);
+});
+document.addEventListener('pointermove', e => { if (lp && !lp.fired && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 12) { clearTimeout(lp.timer); lp = null; } });
+['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { if (lp) clearTimeout(lp.timer); }));
+document.addEventListener('click', e => { if (lp?.fired) { e.stopImmediatePropagation(); e.preventDefault(); } lp = null; }, true);
+document.addEventListener('contextmenu', e => { if (e.target.closest('.tile2[data-tid]')) e.preventDefault(); });
 
 /* Waarde-weergave voor Homey-capabilities */
 const CAP_PRIORITY = ['measure_power', 'measure_temperature', 'meter_power', 'measure_humidity', 'measure_battery', 'measure_luminance', 'measure_co2', 'measure_pvf_power_now', 'dim', 'onoff'];
@@ -699,7 +941,8 @@ function renderHome() {
 function renderDashTop() {
   const el = $('#dashtop'); if (!el) return;
   const pages = dash.pages.map((p, i) => `<button class="pg" data-page="${i}" aria-current="${i === (dash.page || 0)}">${esc(p.name)}</button>`).join('');
-  const warn = homeyOn() && HY.err ? `<span class="warn">⚠ ${esc(HY.err)}</span>` : '';
+  const warn = homeyOn() && HY.err ? `<span class="warn">⚠ ${esc(HY.err)}</span>`
+    : homeyOn() && HY.devices ? `<span class="live ${RT.live ? 'on' : ''}" title="${RT.live ? 'Live verbonden met Homey' : 'Live lukt niet' + (RT.err ? ': ' + esc(RT.err) : '') + ' — vernieuwt elke 4 seconden'}">${RT.live ? 'Live' : 'Elke 4 s'}</span>` : '';
   el.innerHTML = state.edit
     ? `${pages}<button class="tb" data-dash="addpage">+ Pagina</button><span class="sp"></span>
        <button class="tb" data-dash="rename">Naam wijzigen</button>${dash.pages.length > 1 ? '<button class="tb" data-dash="delpage">Pagina verwijderen</button>' : ''}
@@ -721,6 +964,7 @@ function refreshTiles(pred) {
 }
 function fillTile(t) {
   const el = document.querySelector(`[data-tid="${t.id}"]`); if (!el) return;
+  const oldBig = el.querySelector('.big')?.textContent;
   let html;
   try { html = (TILE[t.type] || (() => '<div class="muted">Onbekende tegel</div>'))(t, el); }
   catch (e) { html = `<div class="muted">Fout: ${esc(e.message)}</div>`; }
@@ -731,6 +975,8 @@ function fillTile(t) {
       <button data-edit="color" data-tid="${t.id}" aria-label="Kleur">🎨</button>
       <button data-edit="del" class="del" data-tid="${t.id}" aria-label="Verwijderen">✕</button></div>`;
   el.innerHTML = html;
+  const nb = el.querySelector('.big');
+  if (nb && oldBig != null && oldBig !== nb.textContent) { nb.classList.add('bump'); }
 }
 const needHomey = () => homeyOn() ? (HY.err ? `<div class="muted">${esc(HY.err)}</div>` : '<div class="muted">Laden…</div>')
   : '<div class="muted">Koppel Homey bij Instellingen</div>';
@@ -748,7 +994,8 @@ const TILE = {
       <div class="s">${on ? (playing ? 'Speelt nu' : 'Gepauzeerd') : t.uri === 'liked' ? 'Je favorieten' : 'Playlist'}</div></div>
       <span class="pbtn">${playing ? I.pause : I.play}</span></div>`;
   },
-  device: (t) => {
+  device: (t, el) => {
+    setGlow(el, t, null);
     const d = dev(t.deviceId); if (!d) return HY.devices ? `<div class="muted">Apparaat niet gevonden</div>` : needHomey();
     const icon = `<div class="corner">${I[CLASS_ICON[d.class]] || I.bolt}</div>`;
     if (d.capabilitiesObj?.target_temperature) {
@@ -760,6 +1007,7 @@ const TILE = {
     }
     if (d.capabilitiesObj?.onoff && !t.cap) {
       const on = !!capv(d, 'onoff'), dim = capv(d, 'dim');
+      setGlow(el, t, lightColor(d));
       return `${icon}<div class="big">${on ? (dim != null ? Math.round(dim * 100) + '%' : 'Aan') : 'Uit'}</div>
         <div class="name">${esc(t.label || d.name)}</div><div class="sub2">${esc(HY.zones?.[d.zone]?.name || '')}</div>
         <span class="switch ${on ? 'on' : ''}"></span>`;
@@ -768,9 +1016,10 @@ const TILE = {
     return `${icon}<div class="big">${esc(fmtCap(d, c))}</div>
       <div class="name">${esc(t.label || d.name)}</div><div class="sub2">${esc(d.capabilitiesObj?.[c]?.title || c)}</div>`;
   },
-  zone: (t) => {
+  zone: (t, el) => {
     if (!HY.devices || !HY.zones) return needHomey();
     const lights = zoneLights(t.zoneId), on = lights.filter(d => capv(d, 'onoff')).length;
+    setGlow(el, t, lights.map(lightColor).find(Boolean));
     const name = t.label || HY.zones[t.zoneId]?.name || 'Zone';
     return `<div class="corner">${I.bulb}</div><div class="big">${on ? (on === lights.length ? 'Aan' : `${on}/${lights.length}`) : 'Uit'}</div>
       <div class="name">${esc(name)}</div>
@@ -872,13 +1121,7 @@ async function tileTap(t) {
     }
     case 'zone': {
       const lights = zoneLights(t.zoneId); if (!lights.length) return;
-      const target = !lights.some(d => capv(d, 'onoff'));
-      lights.forEach(d => { d.capabilitiesObj.onoff.value = target; });
-      refreshTiles(x => ['zone', 'device'].includes(x.type));
-      const res = await Promise.allSettled(lights.map(d => homey(`/manager/devices/device/${d.id}/capability/onoff`, { method: 'PUT', body: { value: target } })));
-      const bad = res.filter(r => r.status === 'rejected').length;
-      if (bad) { toast(`${bad} lamp(en) reageerden niet`, true); homeyPoll(); }
-      return;
+      return zoneSet(t.zoneId, !lights.some(d => capv(d, 'onoff')));
     }
     case 'mood':
       try { await homey(`/manager/moods/mood/${t.moodId}/set`, { method: 'POST' }); toast('Sfeer geactiveerd'); setTimeout(homeyPoll, 800); }
@@ -932,7 +1175,7 @@ function openModal(html) {
   m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
   m.onclick = e => { if (e.target === m) closeModal(); };
 }
-const closeModal = () => $('#modal')?.remove();
+const closeModal = () => { $('#modal')?.remove(); state.sheet = null; state.sheetDrag = false; };
 const sheetHead = (title, back) => `<h3><span>${back ? `<button class="close" data-pick="${back}" aria-label="Terug" style="margin-right:8px">‹</button>` : ''}${title}</span><button class="close" data-pick="close" aria-label="Sluiten">✕</button></h3>`;
 function openPicker() {
   const opt = (k, b, s) => `<button class="opt" data-pick="${k}"><b>${b}</b><span>${s}</span></button>`;
@@ -1375,6 +1618,7 @@ document.addEventListener('click', async e => {
     if (b.dataset.dash) return dashAction(b.dataset.dash);
     if (b.dataset.edit) return editAction(b.dataset.edit, b.dataset.tid);
     if (b.dataset.tact) return await tileAction(b);
+    if (b.closest('#modal .detail') && (b.dataset.did || b.dataset.zid)) return await sheetAction(b);
     if (b.dataset.pick) return await pick(b.dataset.pick);
     if (b.dataset.pickval) return pickVal(JSON.parse(b.dataset.pickval));
     if (b.dataset.quickplay) return await quickPlay(b.dataset.quickplay);
