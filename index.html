@@ -1082,13 +1082,13 @@ function applyCap(id, cap, value) {
   onCapEvent(id, cap, value, old);
 }
 /* Alleen tegels verversen die van dit apparaat afhangen (in één animatieframe gebundeld). */
-const changed = new Set(); let changeRaf = 0;
+const changed = new Set(); let changeRaf = 0, sheetTimer = 0;
 function deviceChanged(id) {
   changed.add(id);
   if (!changeRaf) changeRaf = requestAnimationFrame(() => {
     changeRaf = 0; const ids = new Set(changed); changed.clear();
     refreshTiles(t => tileDeps(t).some(d => ids.has(d)));
-    if (state.sheet && sheetDeps().some(d => ids.has(d))) renderSheet();
+    if (state.sheet && sheetDeps().some(d => ids.has(d))) { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => renderSheet(), 120); }
     renderAlerts();
   });
 }
@@ -1186,11 +1186,17 @@ function renderSheet(open) {
       if (!ch) loadSheetChart(d.id, gc); }
     html = `${sheetHead(esc(d.name.trim()))}<p class="muted" style="margin:-6px 0 12px">${esc(HY.zones?.[d.zone]?.name || '')}</p>${body}`;
   }
-  const keepScroll = $('#modal .sheet')?.scrollTop, openDet = [...document.querySelectorAll('#modal details[open]')].map(x => x.parentElement.querySelector('[data-did]')?.dataset.did);
+  const key = s.kind + ':' + s.id, cur = $('#modal .sheet.detail');
+  if (cur && cur.dataset.key === key) {
+    // Zelfde menu: alleen de inhoud bijwerken, zodat het niet opnieuw inschuift of knippert.
+    if (cur._html === html) return;
+    const openDet = [...cur.querySelectorAll('details[open]')].map(x => x.parentElement.querySelector('[data-did]')?.dataset.did), keepScroll = cur.scrollTop;
+    cur.innerHTML = html; cur._html = html;
+    openDet.forEach(id => cur.querySelector(`[data-did="${id}"]`)?.closest('.light')?.querySelector('details')?.setAttribute('open', ''));
+    cur.scrollTop = keepScroll; return;
+  }
   openModal(html);
-  openDet.forEach(id => document.querySelector(`#modal [data-did="${id}"]`)?.closest('.light')?.querySelector('details')?.setAttribute('open', ''));
-  $('#modal .sheet').classList.add('detail');
-  if (keepScroll) $('#modal .sheet').scrollTop = keepScroll;
+  const sh = $('#modal .sheet'); sh.classList.add('detail'); sh.dataset.key = key; sh._html = html;
 }
 async function loadSheetChart(id, cap) {
   const key = 'sheet:' + id + cap; HY.charts[key] = { values: [] };
