@@ -463,6 +463,10 @@
   .sheet { width: min(640px, 100%); max-height: 85dvh; overflow: auto; background: #fff; color: #15171a; border-radius: 20px; padding: 20px; }
   .sheet h3 { margin: 0 0 12px; font-size: 20px; display: flex; justify-content: space-between; align-items: center; }
   .sheet .close { width: 36px; height: 36px; border-radius: 50%; background: #f2f3f5; }
+  .pair .qr { background: #fff; border-radius: 14px; padding: 10px; width: min(320px, 80vw); margin: 10px auto; }
+  .pair .qr svg { display: block; width: 100%; height: auto; }
+  .pair .chk { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .pair .chk input { width: auto; margin: 0; }
   .sheet input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #dde0e5; margin-bottom: 10px; }
   .opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
   .opt { padding: 14px; border-radius: 14px; background: #f2f3f5; text-align: left; }
@@ -2141,6 +2145,9 @@ function renderSettings() {
   const pl = place(), back = isLoggedIn() ? '' : `<button class="back" data-go="home">${I.back} Terug naar Home</button>`;
   const scr = `${innerWidth} × ${innerHeight} (schaal ${+devicePixelRatio.toFixed(2)})`;
   $('#main').innerHTML = `<div class="setup">${back}<h2>Instellingen</h2>
+    <h3>Ander apparaat koppelen</h3>
+    <p class="sub">Zet dit dashboard in één keer op een andere tablet of telefoon: scan een QR-code, of stuur jezelf een link.</p>
+    <button class="btn" id="pair">Koppelcode tonen</button>
     <p class="sub">Schermruimte voor het paneel: <b>${scr}</b>. ${innerWidth > 900 ? 'Tegels in 4 kolommen, passend op één scherm.' : 'Smal scherm: tegels in 2 kolommen, je scrolt. Zet in Fully Kiosk de schaal lager voor 4 kolommen.'}</p>
     <h3>Homey</h3>
     <p class="sub">Maak in de Homey-app een sleutel: <b>Instellingen → API-sleutels → Nieuwe API-sleutel</b>. Geef hem rechten voor
@@ -2166,7 +2173,7 @@ function renderSettings() {
     <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
       <button class="btn" id="save">Opslaan</button>${isLoggedIn() ? '<button class="btn ghost" id="logout">Spotify uitloggen</button>' : '<button class="btn ghost" data-setup>Spotify koppelen</button>'}</div>
     <h3>Indeling</h3>
-    <p class="sub">De indeling staat alleen in deze browser. Exporteer hem om hem op een ander apparaat te importeren (de sleutels gaan niet mee).</p>
+    <p class="sub">De indeling staat in deze browser. Met <b>Koppelcode tonen</b> (bovenaan) gaat hij mee naar een ander apparaat; exporteren kan ook.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn ghost" id="exp">Exporteren</button><button class="btn ghost" id="imp">Importeren</button>
       <button class="btn ghost" id="rst">Indeling herstellen</button></div>
@@ -2192,6 +2199,7 @@ function renderSettings() {
   };
   if ($('#hdel')) $('#hdel').onclick = () => { localStorage.removeItem('mp.hKey'); HY.devices = HY.zones = null; toast('Homey ontkoppeld'); renderSettings(); };
   if ($('#logout')) $('#logout').onclick = logout;
+  $('#pair').onclick = () => showPair(true);
   $('#exp').onclick = () => { const t = $('#dj'); t.classList.remove('hidden'); t.value = JSON.stringify(dash); t.select();
     navigator.clipboard?.writeText(t.value).then(() => toast('Gekopieerd naar klembord'), () => {}); };
   $('#imp').onclick = () => {
@@ -2309,8 +2317,55 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (LS.get('refresh')) poll(); homeyPoll(); });
 
+/* ---------- Koppelen: een ander apparaat instellen met een QR-code of link ----------
+   Alles zit achter het #-teken van de link: dat deel wordt nooit naar GitHub of een andere server gestuurd. */
+const PAIR_KEYS = ['hBase', 'hKey', 'clientId', 'preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'hLive'];
+const PAIR_TTL = 30 * 60e3;
+const b64u = bytes => { let t = ''; bytes.forEach(b => t += String.fromCharCode(b)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = str => Uint8Array.from(atob(str.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const zip = async str => new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+const unzip = async bytes => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+async function pairLink(withDash) {
+  const o = { v: 1, t: Date.now(), s: {} };
+  PAIR_KEYS.forEach(k => { const v = LS.get(k); if (v != null && v !== '') o.s[k] = v; });
+  if (withDash) o.d = dash;
+  return location.origin + location.pathname + '#koppel=' + b64u(await zip(JSON.stringify(o)));
+}
+async function showPair(withDash = true) {
+  if (!LS.get('hKey') && !LS.get('clientId')) return toast('Dit apparaat is zelf nog niet gekoppeld', true);
+  openModal(`${sheetHead('Ander apparaat koppelen')}<div class="pair"><p class="sub">QR-code maken…</p></div>`);
+  let link = await pairLink(withDash), svg = '', note = '';
+  try {
+    if (!window.qrcode) await loadScript(window.QR_URL || 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js');
+    const mk = l => { const q = qrcode(0, 'L'); q.addData(l); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
+    try { svg = mk(link); } catch { if (withDash) { link = await pairLink(false); svg = mk(link); withDash = false; note = 'De indeling is te groot voor één QR-code en gaat niet mee. Gebruik daarvoor de link.'; } }
+  } catch { note = 'QR-code maken lukt niet (geen internet?). Gebruik de link.'; }
+  const m = $('#modal .pair'); if (!m) return;
+  m.innerHTML = `<p class="sub">Scan deze code met de camera van het nieuwe apparaat (tablet of telefoon) en open de link. Homey, Spotify en het weer worden dan ingesteld${withDash ? ', en je pagina\'s en tegels gaan mee' : ''}.</p>
+    ${svg ? `<div class="qr">${svg}</div>` : ''}${note ? `<p class="sub">${note}</p>` : ''}
+    <label class="chk"><input type="checkbox" id="pdash" ${withDash ? 'checked' : ''}> Ook pagina's en tegels meenemen</label>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"><button class="btn" id="pcopy">Link kopiëren</button>${navigator.share ? '<button class="btn ghost" id="pshare">Delen…</button>' : ''}</div>
+    <p class="sub">⚠ Deze code geeft toegang tot je Homey. Laat hem niet aan anderen zien. Hij werkt 30 minuten.
+      Op het nieuwe apparaat log je daarna nog één keer in bij Spotify.</p>`;
+  $('#pdash').onchange = e => showPair(e.target.checked);
+  $('#pcopy').onclick = () => navigator.clipboard?.writeText(link).then(() => toast('Link gekopieerd'), () => toast('Kopiëren lukt niet in deze browser', true));
+  if ($('#pshare')) $('#pshare').onclick = () => navigator.share({ title: 'Dashboard koppelen', url: link }).catch(() => {});
+}
+async function handlePair() {
+  const m = location.hash.match(/^#koppel=([\w-]+)/); if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);   // sleutel meteen uit de adresbalk
+  let o; try { o = JSON.parse(await unzip(unb64u(m[1]))); } catch { return toast('Deze koppellink is ongeldig', true); }
+  if (!o?.s || Date.now() - o.t > PAIR_TTL) return toast('Deze koppellink is verlopen. Maak een nieuwe op het andere apparaat.', true);
+  const host = (o.s.hBase || '').replace(/^https?:\/\//, '');
+  if (!confirm(`Dit apparaat koppelen?\n\nHomey: ${host || '—'}${o.d ? `\nPagina's: ${o.d.pages.map(p => p.name).join(', ')}` : ''}\n\nInstellingen op dit apparaat worden overschreven.`)) return;
+  Object.entries(o.s).forEach(([k, v]) => { if (PAIR_KEYS.includes(k)) LS.set(k, v); });
+  if (Array.isArray(o.d?.pages)) { dash = o.d; dash.auto = true; saveDash(); }
+  toast(o.s.clientId && !LS.get('refresh') ? 'Gekoppeld! Log nog één keer in bij Spotify.' : 'Gekoppeld!');
+}
+
 /* ---------- Start ---------- */
 (async () => {
+  try { await handlePair(); } catch (e) { toast(e.message, true); }
   try { await handleRedirect(); } catch (e) { toast(e.message, true); }
   render();
   tickTimer = setInterval(tick, 1000);
