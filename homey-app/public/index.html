@@ -1564,7 +1564,7 @@ function fillTile(t) {
   el.classList.toggle('cond-has', !!t.when && state.edit);
   if (state.edit && t.when) html += `<div class="cond-tag">👁 ${esc(whenText2(t.when))}${vis ? '' : ' · nu verborgen'}</div>`;
   if (state.edit) html += `<div class="edit">
-      ${['heading', 'text', 'gauge', 'button'].includes(t.type) ? `<button data-edit="cfg" data-tid="${t.id}" aria-label="Aanpassen">✎</button>` : ''}
+      ${['heading', 'text', 'gauge', 'button', 'waste'].includes(t.type) ? `<button data-edit="cfg" data-tid="${t.id}" aria-label="Aanpassen">✎</button>` : ''}
       <button data-edit="when" data-tid="${t.id}" aria-label="Wanneer tonen" title="Wanneer tonen">👁</button>
       ${t.type === 'heading' ? '' : `<button data-edit="color" data-tid="${t.id}" aria-label="Kleur">🎨</button>`}
       <button data-edit="del" class="del" data-tid="${t.id}" aria-label="Verwijderen">✕</button>
@@ -1959,7 +1959,7 @@ SMART.coffee = (t, d) => {
 };
 
 /* ---------- Afvalkalender (uit de IcalCalendar-app: tags 'Events vandaag/morgen over …') ---------- */
-const WASTE = { at: 0, today: [], tomorrow: [], next: null, cal: null, err: null };
+const WASTE = { at: 0, tokens: [], cals: [], err: null };
 const WASTE_TYPES = [[/plastic|pmd|pbd|verpakking/i, 'Plastic', '#f97316'], [/papier|karton/i, 'Papier', '#2563eb'], [/gft|groen|tuin|bio/i, 'GFT', '#16a34a'],
   [/glas/i, 'Glas', '#0d9488'], [/textiel/i, 'Textiel', '#7c3aed'], [/kerstboom/i, 'Kerstboom', '#15803d'], [/rest|grijs|grof/i, 'Restafval', '#6b7280']];
 const wasteType = txt => { const m = WASTE_TYPES.find(([re]) => re.test(txt)); return m ? { name: m[1], color: m[2] } : { name: txt.trim(), color: '#6b7280' }; };
@@ -1968,26 +1968,34 @@ async function loadWaste(force) {
   if (!homeyOn() || (!force && Date.now() - WASTE.at < 10 * 60e3)) return;
   WASTE.at = Date.now();
   try {
-    const all = Object.values(await homey('/manager/flowtoken/flowtoken') || {}), id = x => String(x.id || x.uri || '');
-    const cals = [...new Set(all.map(x => (id(x).match(/ical_calendar_(.+)_today$/) || [])[1]).filter(Boolean))];
-    const cal = cals.find(n => /afval|vuil|container|huisvuil|mijnafval|waste/i.test(n)) || (cals.length === 1 ? cals[0] : null);
-    WASTE.cal = cal; WASTE.err = cal ? null : 'geen afvalkalender gevonden';
-    const val = suffix => all.find(x => id(x).endsWith(`ical_calendar_${cal}_${suffix}`))?.value;
-    WASTE.today = cal ? splitEvents(val('today')).map(wasteType) : [];
-    WASTE.tomorrow = cal ? splitEvents(val('tomorrow')).map(wasteType) : [];
-    const nc = all.find(x => id(x).endsWith(':event_next_calendar_name'))?.value, nt = all.find(x => id(x).endsWith(':event_next_title'))?.value, nd = all.find(x => id(x).endsWith(':event_next_startdate'))?.value;
-    WASTE.next = cal && nc === cal && nt ? { ...wasteType(nt), date: nd } : null;
+    const all = Object.values(await homey('/manager/flowtoken/flowtoken') || {});
+    const cals = [...new Set(all.map(x => (tokId(x).match(/ical_calendar_(.+)_today$/) || [])[1]).filter(Boolean))];
+    const waste = cals.filter(n => /afval|vuil|container|huisvuil|mijnafval|waste|gft|plastic/i.test(n));
+    WASTE.tokens = all; WASTE.allCals = cals; WASTE.cals = waste.length ? waste : cals; WASTE.err = WASTE.cals.length ? null : 'geen afvalkalender gevonden';
   } catch (e) { WASTE.err = e.message; }
   refreshTiles(t => t.type === 'waste');
 }
+const tokId = x => String(x.id || x.uri || '');
+// De gekozen agenda van een tegel; bij één afvalagenda die, bij meerdere moet je kiezen
+const wasteCal = t => WASTE.cals.includes(t.calendar) ? t.calendar : WASTE.cals.length === 1 ? WASTE.cals[0] : null;
+function wasteFor(cal) {
+  const val = suffix => WASTE.tokens.find(x => tokId(x).endsWith(`ical_calendar_${cal}_${suffix}`))?.value;
+  const g = suffix => WASTE.tokens.find(x => tokId(x).endsWith(':' + suffix))?.value;
+  const nc = g('event_next_calendar_name'), nt = g('event_next_title'), nd = g('event_next_startdate');
+  return { today: splitEvents(val('today')).map(wasteType), tomorrow: splitEvents(val('tomorrow')).map(wasteType), next: nc === cal && nt ? { ...wasteType(nt), date: nd } : null };
+}
 const binSvg = col => `<svg viewBox="0 0 24 24" class="bin" style="color:${col}"><path fill="currentColor" d="M4 6h16l-1.4 14.2A2 2 0 0 1 16.6 22H7.4a2 2 0 0 1-2-1.8zM3 3.5h18v2H3zM9 1h6v2H9z"/><path fill="#fff" opacity=".85" d="M8 9h1.6l.5 10H8.6zm3.2 0h1.6v10h-1.6zm3.2 0H16l-.6 10h-1.5z"/></svg>`;
-TILE.waste = () => {
+TILE.waste = (t) => {
   if (!homeyOn()) return needHomey();
   if (!WASTE.at) { loadWaste(); return '<div class="muted">Afvalkalender laden…</div>'; }
-  if (WASTE.err && !WASTE.today.length && !WASTE.tomorrow.length) return `<div class="muted" style="font-weight:600">Afval</div><div class="muted">${esc(WASTE.err === 'geen afvalkalender gevonden' ? 'Geen afvalkalender gevonden. Voeg in de IcalCalendar-app een agenda met "Afval" in de naam toe.' : 'Afvalkalender ophalen lukt niet: ' + WASTE.err)}</div>`;
+  const cal = !WASTE.err && wasteCal(t);
+  if (!WASTE.err && !cal) return `<div class="muted" style="font-weight:600">Afval: welke agenda?</div>
+    <div class="vac-rooms">${WASTE.cals.map(c => `<button data-tact="wastecal" data-cal="${esc(c)}" data-tid="${t.id}">${esc(c)}</button>`).join('')}</div>`;
+  if (WASTE.err) return `<div class="muted" style="font-weight:600">Afval</div><div class="muted">${esc(WASTE.err === 'geen afvalkalender gevonden' ? 'Geen afvalkalender gevonden. Voeg in de IcalCalendar-app een agenda met "Afval" in de naam toe.' : 'Afvalkalender ophalen lukt niet: ' + WASTE.err)}</div>`;
+  const W = wasteFor(cal);
   const row = (when, list) => list.map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${when}</span></div></div>`).join('');
-  const body = row('vandaag aan de straat', WASTE.today) + row('morgen aan de straat', WASTE.tomorrow);
-  return `<div class="muted" style="font-weight:600">Afval</div><div class="w-list">${body || `<div class="w-none">Vandaag en morgen niets${WASTE.next ? `<br><span>Volgende: <b style="color:${WASTE.next.color}">${esc(WASTE.next.name)}</b> ${esc(WASTE.next.date || '')}</span>` : ''}</div>`}</div>`;
+  const body = row('vandaag aan de straat', W.today) + row('morgen aan de straat', W.tomorrow);
+  return `<div class="muted" style="font-weight:600">Afval${WASTE.cals.length > 1 ? ' · ' + esc(cal) : ''}</div><div class="w-list">${body || `<div class="w-none">Vandaag en morgen niets${W.next ? `<br><span>Volgende: <b style="color:${W.next.color}">${esc(W.next.name)}</b> ${esc(W.next.date || '')}</span>` : ''}</div>`}</div>`;
 };
 
 /* ---------- Energiestroom en zonneprognose ---------- */
@@ -2362,7 +2370,7 @@ async function addChorePage() {
   devs.filter(d => ['lgwasher', 'homeconnect'].includes(kindOf(d))).forEach(d => t({ type: 'device', deviceId: d.id, size: '2x1' }));
   devs.filter(d => kindOf(d) === 'vacuum').forEach(d => t({ type: 'device', deviceId: d.id, size: '2x2' }));
   devs.filter(d => kindOf(d) === 'coffee').forEach(d => t({ type: 'device', deviceId: d.id, size: '1x1', color: 'navy' }));
-  await loadWaste(true); if (WASTE.cal) t({ type: 'waste', size: '1x1' });
+  await loadWaste(true); if (WASTE.cals.length) t({ type: 'waste', size: '1x1' });
   t({ type: 'timeline', size: '2x1' });
   dash.pages.push({ name: 'Huishouden', tiles }); dash.page = dash.pages.length - 1; saveDash(); closeModal(); renderHome();
   toast('Pagina Huishouden gemaakt');
@@ -2556,6 +2564,7 @@ async function tileAction(b) {
     return zoneSet(null, false, u); }
   if (b.dataset.tact === 'mood') { try { await homey(`/manager/moods/mood/${b.dataset.mood}/set`, { method: 'POST' }); toast('Sfeer geactiveerd'); } catch (e) { toast('Sfeer starten lukt niet: ' + e.message, true); } return; }
   if (b.dataset.tact === 'vac') return setCap(t.deviceId, 'vacuumcleaner_state', b.dataset.v);
+  if (b.dataset.tact === 'wastecal') { t.calendar = b.dataset.cal; saveDash(); return refreshTiles(x => x.id === t.id); }
   if (b.dataset.tact === 'vacroom') return vacClean(t.deviceId, [b.dataset.room]);
   if (b.dataset.tact === 'coffee') return setCap(t.deviceId, 'onoff', !capv(dev(t.deviceId), 'onoff'));
   if (b.dataset.tact === 'arm') return setCap(t.deviceId, 'CMD_SET_ARMING', b.dataset.v);
@@ -2700,6 +2709,8 @@ function askRange(def) {
 async function tileConfig(t) {
   if (t.type === 'heading') { const n = prompt('Tekst van de kop:', t.text || ''); if (n == null) return; t.text = n.trim() || 'Kop'; saveDash(); return renderHome(); }
   if (t.type === 'text') { if (homeyOn()) await loadVars(true); return textEditor(t); }
+  if (t.type === 'waste') { await loadWaste(true);
+    return pickList('Welke agenda is je afvalkalender?', (WASTE.allCals || []).map(c => ({ label: c, sub: c === t.calendar ? 'Nu gekozen' : '', val: { type: 'wastecal', tid: t.id, cal: c } })), null); }
   if (t.type === 'button') { const n = prompt('Naam van de knop:', t.label || ''); if (n == null) return; const ic = prompt('Icoon (emoji):', t.icon || '🔘');
     t.label = n.trim() || t.label; if (ic != null) t.icon = ic.trim().slice(0, 4) || '🔘'; saveDash(); return renderHome(); }
   if (t.type === 'gauge') { const r = askRange([t.min ?? 0, t.max ?? 100]); if (!r) return; [t.min, t.max] = r; saveDash(); return renderHome(); }
@@ -2766,6 +2777,7 @@ function whenCapOpts(d) {
   return out;
 }
 function pickVal(v) {
+  if (v.type === 'wastecal') { const t = findTile(v.tid); if (t) { t.calendar = v.cal; saveDash(); } closeModal(); return renderHome(); }
   if (v.type === 'when') return whenSet(v.when);
   if (v.type === 'gaugedev') { const d = dev(v.deviceId);
     return pickList(`Meter: ${d.name}`, numericCaps(d).map(({ c, title }) => ({ label: title, sub: fmtCap(d, c), val: { type: 'gaugecap', deviceId: d.id, cap: c } })), 'gauge'); }

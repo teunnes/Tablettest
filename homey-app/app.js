@@ -278,7 +278,9 @@ class TabletDashboard extends Homey.App {
     try {
       const t = Object.values(await api('/manager/flowtoken/flowtoken') || {});
       const cals = [...new Set(t.map(x => (String(x.id || '').match(/ical_calendar_(.+)_today$/) || [])[1]).filter(Boolean))];
-      add('Afvalkalender', cals.some(c => /afval|vuil|container/i.test(c)), cals.length ? 'agenda\'s: ' + cals.join(', ') : 'IcalCalendar-app niet gevonden');
+      const waste = cals.filter(c => /afval|vuil|container|huisvuil|mijnafval|waste|gft|plastic/i.test(c));
+      add('Afvalkalender', waste.length > 0, !cals.length ? 'IcalCalendar-app niet gevonden'
+        : waste.length > 1 ? `${waste.length} afvalagenda's (${waste.join(', ')}) — kies op de afvaltegel via ✎ de juiste` : 'agenda\'s: ' + cals.join(', '));
     } catch (e) { add('Afvalkalender', false, e.message); }
     const vac = Object.values(devices).find(d => d.capabilitiesObj && d.capabilitiesObj.vacuumcleaner_state);
     if (vac) {
