@@ -353,6 +353,10 @@
   .ts-vol .vv { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; min-width: 42px; text-align: center; }
   .ts-vol .vtrack { flex: 1; height: 6px; border-radius: 3px; background: rgba(127,127,127,.2); overflow: hidden; }
   .ts-vol .vtrack i { display: block; height: 100%; background: var(--accent, #1ed760); transition: width .1s; }
+  .ts-vol.off { justify-content: space-between; color: #7b818a; font-size: 13px; }
+  .ts-vol .vnote { display: flex; align-items: center; gap: 6px; min-width: 0; } .ts-vol .vnote span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ts-vol .vnote svg { width: 18px; height: 18px; flex: none; opacity: .6; }
+  .t-spotify .ts-vol button.vpick { width: auto; white-space: nowrap; padding: 0 12px; font-size: 13px; font-weight: 600; color: #15171a; }
   .s-1x1 .ts-vol .vtrack { display: none; } .s-1x1 .ts-vol .vmid { justify-content: center; }
   .tile2.colored .ts-vol button { background: rgba(255,255,255,.18); color: #fff; }
   .t-spotify.loading .ws-art, .t-spotify.loading .ts-t { opacity: .45; transition: opacity .2s; }
@@ -1313,14 +1317,16 @@ function spotifyHTML() {
     ${p.device?.supports_volume !== false && p.device?.volume_percent != null ? `<div class="ts-vol">
       <button data-vol="-1" aria-label="1% zachter">${I.volDown}</button>
       <div class="vmid"><span class="vv">${p.device.volume_percent}%</span><div class="vtrack"><i style="width:${p.device.volume_percent}%"></i></div></div>
-      <button data-vol="1" aria-label="1% harder">${I.volUp}</button></div>` : ''}`;
+      <button data-vol="1" aria-label="1% harder">${I.volUp}</button></div>` : p.device ? `<div class="ts-vol off">
+      <span class="vnote">${I.volDown}<span>Volume regel je op dit toestel zelf</span></span>
+      <button class="vpick" data-go="devices">Speaker kiezen</button></div>` : ''}`;
 }
 function speakerHTML() {
   const d = state.player?.device;
   if (!isLoggedIn() || !d) return `<div class="corner">${I.speaker}</div><div class="big">–</div>
       <div class="name">${esc(LS.get('preferredDevice') || 'Soundbar')}</div><div class="sub2">${isLoggedIn() ? 'Niet actief · tik om te kiezen' : 'Spotify niet gekoppeld'}</div>`;
   const v = d.volume_percent ?? 0, canVol = d.supports_volume !== false && d.volume_percent != null;
-  return `<div class="corner">${I.speaker}</div><div class="big">${canVol ? v + '%' : '—'}</div>
+  return `<div class="corner">${I.speaker}</div><div class="big">${canVol ? v + '%' : '<span style="font-size:.45em;line-height:1.2;display:block">Volume op toestel</span>'}</div>
     <div class="name">${esc(d.name)}</div><div class="muted">${state.player.is_playing ? 'Speelt af' : 'Gepauzeerd'} · tik om te wisselen</div>
     ${canVol ? `<div class="vol-row"><button data-act="volDown" aria-label="Zachter">${I.volDown}</button>
       <div class="track"><i style="width:${v}%"></i></div><button data-act="volUp" aria-label="Harder">${I.volUp}</button></div>` : ''}`;
