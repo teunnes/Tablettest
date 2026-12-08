@@ -569,6 +569,14 @@
   .tiles.editing:not(:has(.tile2))::before { content: 'Sleep hier een tegel naartoe'; margin: auto; color: #8a9099; grid-column: 1 / -1; align-self: center; text-align: center; }
   body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; }
   body.dragging #main { overflow: hidden; touch-action: none; }
+  .t-button { cursor: pointer; transition: transform .15s; } .t-button.pressed { transform: scale(.96); }
+  .t-button .btn-ic { font-size: clamp(34px, 5cqh, 56px); line-height: 1; } .t-button { container-type: size; }
+  .chip.fm { --cc: #fff; color: #fff; } .chip.fm .chip-main, .chip.fm .chip-x { color: #fff; }
+  .fm-blue { background: #2563eb; } .fm-green { background: #16a34a; } .fm-orange { background: #ea580c; } .fm-red { background: #dc2626; } .fm-purple { background: #7c3aed; }
+  #fmpop { position: fixed; inset: 0; z-index: 45; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 20px; animation: fade .2s; }
+  .fm-card { width: min(560px, 100%); border-radius: 26px; padding: 30px 28px 24px; color: #fff; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.4); animation: up .3s ease-out; }
+  .fm-card .fm-ic { font-size: 64px; line-height: 1; } .fm-card .fm-t { font-size: 30px; font-weight: 700; margin-top: 14px; line-height: 1.2; } .fm-card .fm-time { opacity: .8; margin-top: 6px; }
+  .fm-btns { display: flex; gap: 10px; margin-top: 22px; } .fm-btns .btn { flex: 1; height: 52px; font-size: 17px; } .fm-btns .btn { background: #fff; color: #15171a; } .fm-btns .btn.ghost { background: rgba(255,255,255,.18); color: #fff; }
   .t-add { align-items: center; justify-content: center; border: 2px dashed #b9bec6; background: transparent; color: #7b818a; font-size: 18px; font-weight: 600; cursor: pointer; box-shadow: none; }
 
   /* Keuzevenster */
@@ -1095,6 +1103,9 @@ async function homeyRealtime() {
       if (m.t === 'live') { RT.err = m.err || null; setLive(!!m.live); }
       else if (m.t === 'cap') applyCap(m.id, m.cap, m.value);
       else if (m.t === 'update' && HY.devices?.[m.id]) { HY.devices[m.id] = { ...HY.devices[m.id], ...m.data }; deviceChanged(m.id); }
+      else if (m.t === 'flowstate') flowState(m);
+      else if (m.t === 'msg') flowMessage(m.msg);
+      else if (m.t === 'do') flowDo(m);
     };
     es.onerror = () => { RT.err = 'verbinding met de Homey-app weg'; setLive(false); };
     return;
@@ -1334,7 +1345,7 @@ const numericCaps = d => Object.entries(d?.capabilitiesObj || {}).filter(([, o])
 const CLASS_ICON = { light: 'bulb', socket: 'plug', thermostat: 'thermo', sensor: 'bolt', coffeemachine: 'cup', fan: 'fan', speaker: 'speaker', tv: 'tv' };
 
 /* ---------- Tegels tekenen ---------- */
-const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar', 'gauge', 'weather', 'presence'].includes(t.type);
+const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar', 'gauge', 'weather', 'presence', 'button'].includes(t.type);
 /* Grootte 'BxH': 1–4 tegels breed, 1–4 hoog */
 const tileSize = t => { const m = String(t.size || '1x1').match(/^(\d)x(\d)$/); return m ? [Math.min(4, Math.max(1, +m[1])), Math.min(4, Math.max(1, +m[2]))] : [1, 1]; };
 function tileClass(t) {
@@ -1531,7 +1542,7 @@ function fillTile(t) {
   el.classList.toggle('cond-has', !!t.when && state.edit);
   if (state.edit && t.when) html += `<div class="cond-tag">👁 ${esc(whenText2(t.when))}${vis ? '' : ' · nu verborgen'}</div>`;
   if (state.edit) html += `<div class="edit">
-      ${['heading', 'text', 'gauge'].includes(t.type) ? `<button data-edit="cfg" data-tid="${t.id}" aria-label="Aanpassen">✎</button>` : ''}
+      ${['heading', 'text', 'gauge', 'button'].includes(t.type) ? `<button data-edit="cfg" data-tid="${t.id}" aria-label="Aanpassen">✎</button>` : ''}
       <button data-edit="when" data-tid="${t.id}" aria-label="Wanneer tonen" title="Wanneer tonen">👁</button>
       ${t.type === 'heading' ? '' : `<button data-edit="color" data-tid="${t.id}" aria-label="Kleur">🎨</button>`}
       <button data-edit="del" class="del" data-tid="${t.id}" aria-label="Verwijderen">✕</button>
@@ -1545,6 +1556,7 @@ const needHomey = () => homeyOn() ? (HY.err ? `<div class="muted">${esc(HY.err)}
   : '<div class="muted">Koppel Homey bij Instellingen</div>';
 
 const TILE = {
+  button: (t) => `<div class="btn-ic">${esc(t.icon || '🔘')}</div><div class="name">${esc(t.label || 'Knop')}</div><div class="sub2">${APP ? 'Start je flow' : 'Werkt via de Homey-app'}</div>`,
   clock: () => { const n = new Date(); return `<div class="clock">${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}</div><div class="date">${dateText()}</div>`; },
   weather: (t) => weatherHTML(t),
   spotify: (t) => spotifyHTML(t),
@@ -1875,12 +1887,64 @@ function renderAlerts() {
   const el = $('#alerts'); if (!el) return;
   const list = HY.devices ? computeAlerts() : [];
   const seen = renderAlerts.seen || (renderAlerts.seen = new Set());
-  const html = list.map(a => `<span class="chip lv-${a.level}${seen.has(a.key) ? '' : ' new'}"><button class="chip-main" data-alert-dev="${a.devId}">${esc(a.text)}</button>${a.level !== 'bad' ? `<button class="chip-x" data-alert-x="${esc(a.key)}" aria-label="Verbergen">✕</button>` : ''}</span>`).join('');
+  const html = FLOW.messages.filter(m => m.mode !== 'popup' || FLOW.seenPopup.has(m.id)).map(m => `<span class="chip fm fm-${esc(m.color)}${seen.has(m.id) ? '' : ' new'}"><button class="chip-main" data-fm="${esc(m.id)}">${FM_ICON[m.icon] || 'ℹ️'} ${esc(m.text)}</button><button class="chip-x" data-fm-x="${esc(m.id)}" aria-label="Wegtikken">✕</button></span>`).join('')
+    + list.map(a => `<span class="chip lv-${a.level}${seen.has(a.key) ? '' : ' new'}"><button class="chip-main" data-alert-dev="${a.devId}">${esc(a.text)}</button>${a.level !== 'bad' ? `<button class="chip-x" data-alert-x="${esc(a.key)}" aria-label="Verbergen">✕</button>` : ''}</span>`).join('');
   const cmp = html.replace(/ new"/g, '"');
   if (el._h === cmp) return;
   el._h = cmp; el.innerHTML = html;
-  list.forEach(a => seen.add(a.key));
+  list.forEach(a => seen.add(a.key)); FLOW.messages.forEach(m => seen.add(m.id));
 }
+
+async function pressButton(t) {
+  if (!APP) return toast('Een knop-tegel werkt alleen als je het dashboard via de Homey-app opent', true);
+  const el = document.querySelector(`[data-tid="${t.id}"]`); el?.classList.add('pressed'); setTimeout(() => el?.classList.remove('pressed'), 400);
+  try { const r = await appPost('/flow/button', { id: t.id }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); toast(`${t.label || 'Knop'}: flow gestart`); }
+  catch (e) { toast('Knop werkt niet: ' + e.message, true); }
+}
+
+/* ---------- Flowkaarten van de Homey-app: meldingen, pagina, nachtmodus, praten, knoppen ---------- */
+const FLOW = { messages: [], night: 'auto', seenPopup: new Set() };
+const FM_ICON = { info: 'ℹ️', washer: '🧺', dryer: '🌀', dishwasher: '🍽️', trash: '🗑️', bell: '🔔', door: '🚪', alarm: '🚨', package: '📦', car: '🚗', rain: '🌧️', sun: '☀️', energy: '⚡', heart: '❤️' };
+function flowState(m) {
+  const before = new Set(FLOW.messages.map(x => x.id));
+  FLOW.messages = m.messages || []; const nightChanged = FLOW.night !== (m.night || 'auto'); FLOW.night = m.night || 'auto';
+  FLOW.messages.filter(x => !before.has(x.id) && x.mode === 'popup' && !FLOW.seenPopup.has(x.id) && Date.now() - x.at < 10 * 60e3).forEach(showFlowPopup);
+  if (!FLOW.messages.some(x => x.id === $('#fmpop')?.dataset.id)) $('#fmpop')?.remove();
+  renderAlerts(); updateSaver();
+  if (nightChanged) nightCheck();
+}
+function flowMessage(msg) {
+  hideSaver(); try { if (window.fully) fully.turnScreenOn(); } catch {}
+  if (msg.mode === 'popup') showFlowPopup(msg);
+}
+function showFlowPopup(msg) {
+  FLOW.seenPopup.add(msg.id); hideSaver();
+  let m = $('#fmpop'); if (!m) { m = document.createElement('div'); m.id = 'fmpop'; document.body.appendChild(m); }
+  m.dataset.id = msg.id;
+  m.innerHTML = `<div class="fm-card fm-${esc(msg.color)}" role="alertdialog"><div class="fm-ic">${FM_ICON[msg.icon] || 'ℹ️'}</div>
+    <div class="fm-t">${esc(msg.text)}</div><div class="fm-time">${new Date(msg.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</div>
+    <div class="fm-btns"><button class="btn ghost" data-fm-keep="${esc(msg.id)}">Laten staan</button><button class="btn" data-fm-x="${esc(msg.id)}">OK, weg</button></div></div>`;
+}
+function dismissFlow(id) {
+  FLOW.messages = FLOW.messages.filter(m => m.id !== id); $('#fmpop')?.remove(); renderAlerts();
+  appPost('/flow/dismiss', { id }).catch(() => {});
+}
+function speak(text) {
+  if (!text) return;
+  try { if (window.fully?.textToSpeech) return fully.textToSpeech(text, 'nl_NL'); } catch {}
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = 'nl-NL'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {}
+}
+function flowDo(m) {
+  if (m.do === 'page' && dash.pages[m.page]) { hideSaver(); closeModal(); dash.page = m.page; state.view = 'home'; state.detail = null; LS.set('dash', JSON.stringify(dash)); renderView(); }
+  if (m.do === 'wake') { hideSaver(); NIGHT.idleAt = Date.now(); try { if (window.fully) { fully.turnScreenOn(); fully.bringToForeground?.(); } } catch {} }
+  if (m.do === 'speak') speak(m.text);
+  if (m.do === 'reload') setTimeout(() => location.reload(), Math.random() * 3000);
+}
+document.addEventListener('click', e => {
+  const x = e.target.closest('[data-fm-x]'); if (x) { e.stopPropagation(); return dismissFlow(x.dataset.fmX); }
+  const k = e.target.closest('[data-fm-keep]'); if (k) { e.stopPropagation(); $('#fmpop')?.remove(); return renderAlerts(); }
+  const c = e.target.closest('[data-fm]'); if (c) { e.stopPropagation(); const msg = FLOW.messages.find(m => m.id === c.dataset.fm); if (msg) showFlowPopup(msg); }
+}, true);
 
 /* ---------- Statusbadges: vaste kleine chips bovenin (binnen, buiten, alarm, thuis, stroom) ---------- */
 const BADGES = {
@@ -2250,6 +2314,7 @@ async function tileTap(t) {
     case 'gauge': return t.deviceId && openDetail({ type: 'device', deviceId: t.deviceId });
     case 'weather': return openWeather();
     case 'presence': return openPeople();
+    case 'button': return pressButton(t);
     case 'energy': return openDetail({ type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id });
     case 'solar': return openDetail({ type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id });
     case 'zone': {
@@ -2329,7 +2394,7 @@ function openPicker() {
     <div class="grp">Homey</div><div class="opt-grid">
       ${opt('lights', '💡 Lampen-overzicht', 'Alle ruimtes in één tegel, vegen = dimmen')}${opt('device', '🔌 Apparaat', 'Lamp, stekker, sensor, thermostaat')}${opt('zone', '🏠 Ruimte', 'Lampen van één ruimte, vegen = dimmen')}
       ${opt('mood', '✨ Sfeer', 'Sfeer activeren')}${opt('flow', '⚡ Flow', 'Flow starten')}
-      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}${opt('timeline', '🕘 Tijdlijn', 'Aanbellen, beweging, deuren, alarm, klaar-meldingen')}${opt('gauge', '🎚️ Meter', 'Ronde meter voor een meetwaarde')}
+      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}${opt('timeline', '🕘 Tijdlijn', 'Aanbellen, beweging, deuren, alarm, klaar-meldingen')}${opt('gauge', '🎚️ Meter', 'Ronde meter voor een meetwaarde')}${opt('button', '🔘 Knop', 'Start een flow (kaart: knop ingedrukt)')}
       ${opt('energy', '⚡ Energiestroom', 'Zon → huis → net, vandaag')}${opt('solar', '☀️ Zonneprognose', 'Vandaag, morgen, beste moment')}</div>
     <div class="grp">Snel</div><div class="opt-grid">${opt('housepage', '🏡 Huis-pagina', 'Nieuwe pagina met energie, apparaten, alarm en deurbel')}
       ${opt('arrange', '💡 Verlichting indelen', 'Lampen-tegel hier + pagina met een tegel per ruimte')}</div>`);
@@ -2346,6 +2411,8 @@ async function pick(k) {
   if (['clock', 'weather', 'spotify', 'speaker'].includes(k)) return addTile({ type: k });
   if (k === 'heading') { const n = prompt('Tekst van de kop (bijvoorbeeld Woonkamer of Energie):', ''); if (!n) return; closeModal(); return addTile({ type: 'heading', text: n.trim(), size: '1x1' }); }
   if (k === 'text') { if (homeyOn()) await loadVars(true); return textEditor(null); }
+  if (k === 'button') { const n = prompt('Naam van de knop (die kies je straks in de flow):', 'Film kijken'); if (!n?.trim()) return;
+    const ic = prompt('Icoon (een emoji, mag leeg):', '🎬'); closeModal(); return addTile({ type: 'button', label: n.trim(), icon: (ic || '').trim().slice(0, 4) || '🔘', color: 'navy' }); }
   if (k === 'playlist') {
     if (!isLoggedIn()) return toast('Koppel eerst Spotify', true);
     const r = await api('/me/playlists?limit=50');
@@ -2416,6 +2483,8 @@ function askRange(def) {
 async function tileConfig(t) {
   if (t.type === 'heading') { const n = prompt('Tekst van de kop:', t.text || ''); if (n == null) return; t.text = n.trim() || 'Kop'; saveDash(); return renderHome(); }
   if (t.type === 'text') { if (homeyOn()) await loadVars(true); return textEditor(t); }
+  if (t.type === 'button') { const n = prompt('Naam van de knop:', t.label || ''); if (n == null) return; const ic = prompt('Icoon (emoji):', t.icon || '🔘');
+    t.label = n.trim() || t.label; if (ic != null) t.icon = ic.trim().slice(0, 4) || '🔘'; saveDash(); return renderHome(); }
   if (t.type === 'gauge') { const r = askRange([t.min ?? 0, t.max ?? 100]); if (!r) return; [t.min, t.max] = r; saveDash(); return renderHome(); }
 }
 
@@ -3113,6 +3182,7 @@ setInterval(() => { if (state.view === 'home' && !state.edit) refreshTiles(t => 
 const NIGHT = { on: null, saver: false, idleAt: Date.now(), bright: null, moved: 0 };
 const hm = v => { const [h, m] = String(v || '').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 function isNight() {
+  if (FLOW.night === 'on') return true; if (FLOW.night === 'off') return false;      // door een flow gezet
   if (LS.get('nightOn') === 'off') return false;
   const from = hm(LS.get('nightFrom') || '22:30'), to = hm(LS.get('nightTo') || '07:00'), d = new Date(), now = d.getHours() * 60 + d.getMinutes();
   return from <= to ? now >= from && now < to : now >= from || now < to;
@@ -3147,7 +3217,7 @@ function updateSaver() {
   const parts = []; try { const o = BADGES.out.get(); if (o) parts.push(o.icon + ' ' + o.text + ' buiten'); const i = BADGES.in.get(); if (i) parts.push(i.text + ' binnen'); } catch {}
   set('.sv-info', parts.join('  ·  '));
   const bad = HY.devices ? computeAlerts().filter(a => a.level === 'bad') : [];
-  set('.sv-alert', bad.map(a => a.text).join(' · '));
+  set('.sv-alert', [...FLOW.messages.map(m => (FM_ICON[m.icon] || '') + ' ' + m.text), ...bad.map(a => a.text)].join(' · '));
   const it = state.player?.is_playing && state.player.item;
   set('.sv-music', it ? '♪ ' + it.name + ' — ' + (it.type === 'episode' ? it.show?.name : artists(it.artists)) : '');
   if (Date.now() - NIGHT.moved > 60e3) {   // elke minuut iets verschuiven, tegen inbranden

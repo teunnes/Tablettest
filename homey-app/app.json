@@ -1,18 +1,433 @@
 {
   "id": "io.github.teunnes.tabletdashboard",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "compatibility": ">=12.0.0",
   "sdk": 3,
-  "platforms": ["local"],
-  "name": { "en": "Tablet Dashboard", "nl": "Tablet Dashboard" },
-  "description": { "en": "Your own wall-tablet dashboard, served by Homey", "nl": "Je eigen wandtablet-dashboard, aangeboden door Homey" },
-  "category": ["tools"],
-  "permissions": ["homey:manager:api"],
+  "platforms": [
+    "local"
+  ],
+  "name": {
+    "en": "Tablet Dashboard",
+    "nl": "Tablet Dashboard"
+  },
+  "description": {
+    "en": "Your own wall-tablet dashboard, served by Homey",
+    "nl": "Je eigen wandtablet-dashboard, aangeboden door Homey"
+  },
+  "category": [
+    "tools"
+  ],
+  "permissions": [
+    "homey:manager:api"
+  ],
   "brandColor": "#15171a",
   "images": {
     "small": "/assets/images/small.png",
     "large": "/assets/images/large.png",
     "xlarge": "/assets/images/xlarge.png"
   },
-  "author": { "name": "Teun" }
+  "author": {
+    "name": "Teun"
+  },
+  "flow": {
+    "triggers": [
+      {
+        "id": "button_pressed",
+        "title": {
+          "nl": "Knop op het dashboard is ingedrukt",
+          "en": "Dashboard button pressed"
+        },
+        "titleFormatted": {
+          "nl": "Knop [[button]] op het dashboard is ingedrukt",
+          "en": "Dashboard button [[button]] pressed"
+        },
+        "hint": {
+          "nl": "Maak eerst een knop-tegel op het dashboard (+ Tegel → Knop).",
+          "en": "First add a button tile on the dashboard."
+        },
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "button",
+            "title": {
+              "nl": "Knop",
+              "en": "Button"
+            },
+            "placeholder": {
+              "nl": "Kies een knop",
+              "en": "Choose a button"
+            }
+          }
+        ]
+      }
+    ],
+    "conditions": [
+      {
+        "id": "night_active",
+        "title": {
+          "nl": "Nachtmodus !{{is|is niet}} aan",
+          "en": "Night mode !{{is|is not}} on"
+        }
+      }
+    ],
+    "actions": [
+      {
+        "id": "show_message",
+        "title": {
+          "nl": "Toon een melding op de tablet",
+          "en": "Show a message on the tablet"
+        },
+        "titleFormatted": {
+          "nl": "Toon [[message]] met icoon [[icon]] in [[color]], [[mode]]",
+          "en": "Show [[message]] with icon [[icon]] in [[color]], [[mode]]"
+        },
+        "args": [
+          {
+            "type": "text",
+            "name": "message",
+            "title": {
+              "nl": "Tekst",
+              "en": "Text"
+            },
+            "placeholder": {
+              "nl": "Wasmachine is klaar",
+              "en": "Washer is done"
+            }
+          },
+          {
+            "type": "dropdown",
+            "name": "icon",
+            "title": {
+              "nl": "Icoon",
+              "en": "Icon"
+            },
+            "values": [
+              {
+                "id": "info",
+                "label": {
+                  "nl": "ℹ️ Info",
+                  "en": "ℹ️ Info"
+                }
+              },
+              {
+                "id": "washer",
+                "label": {
+                  "nl": "Wasmachine",
+                  "en": "Washer"
+                }
+              },
+              {
+                "id": "dryer",
+                "label": {
+                  "nl": "Droger",
+                  "en": "Dryer"
+                }
+              },
+              {
+                "id": "dishwasher",
+                "label": {
+                  "nl": "Vaatwasser",
+                  "en": "Dishwasher"
+                }
+              },
+              {
+                "id": "trash",
+                "label": {
+                  "nl": "Afval",
+                  "en": "Waste"
+                }
+              },
+              {
+                "id": "bell",
+                "label": {
+                  "nl": "Deurbel",
+                  "en": "Doorbell"
+                }
+              },
+              {
+                "id": "door",
+                "label": {
+                  "nl": "Deur",
+                  "en": "Door"
+                }
+              },
+              {
+                "id": "alarm",
+                "label": {
+                  "nl": "Alarm",
+                  "en": "Alarm"
+                }
+              },
+              {
+                "id": "package",
+                "label": {
+                  "nl": "Pakketje",
+                  "en": "Package"
+                }
+              },
+              {
+                "id": "car",
+                "label": {
+                  "nl": "Auto",
+                  "en": "Car"
+                }
+              },
+              {
+                "id": "rain",
+                "label": {
+                  "nl": "Regen",
+                  "en": "Rain"
+                }
+              },
+              {
+                "id": "sun",
+                "label": {
+                  "nl": "Zon",
+                  "en": "Sun"
+                }
+              },
+              {
+                "id": "energy",
+                "label": {
+                  "nl": "Energie",
+                  "en": "Energy"
+                }
+              },
+              {
+                "id": "heart",
+                "label": {
+                  "nl": "Hartje",
+                  "en": "Heart"
+                }
+              }
+            ]
+          },
+          {
+            "type": "dropdown",
+            "name": "color",
+            "title": {
+              "nl": "Kleur",
+              "en": "Colour"
+            },
+            "values": [
+              {
+                "id": "blue",
+                "label": {
+                  "nl": "Blauw",
+                  "en": "Blue"
+                }
+              },
+              {
+                "id": "green",
+                "label": {
+                  "nl": "Groen",
+                  "en": "Green"
+                }
+              },
+              {
+                "id": "orange",
+                "label": {
+                  "nl": "Oranje",
+                  "en": "Orange"
+                }
+              },
+              {
+                "id": "red",
+                "label": {
+                  "nl": "Rood",
+                  "en": "Red"
+                }
+              },
+              {
+                "id": "purple",
+                "label": {
+                  "nl": "Paars",
+                  "en": "Purple"
+                }
+              }
+            ]
+          },
+          {
+            "type": "dropdown",
+            "name": "mode",
+            "title": {
+              "nl": "Hoe lang",
+              "en": "How long"
+            },
+            "values": [
+              {
+                "id": "sticky",
+                "label": {
+                  "nl": "blijft staan tot je hem wegtikt",
+                  "en": "until dismissed"
+                }
+              },
+              {
+                "id": "popup",
+                "label": {
+                  "nl": "als groot venster",
+                  "en": "as a large popup"
+                }
+              },
+              {
+                "id": "10m",
+                "label": {
+                  "nl": "10 minuten",
+                  "en": "10 minutes"
+                }
+              },
+              {
+                "id": "1h",
+                "label": {
+                  "nl": "1 uur",
+                  "en": "1 hour"
+                }
+              },
+              {
+                "id": "today",
+                "label": {
+                  "nl": "tot middernacht",
+                  "en": "until midnight"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "clear_messages",
+        "title": {
+          "nl": "Verwijder meldingen van de tablet",
+          "en": "Remove tablet messages"
+        },
+        "titleFormatted": {
+          "nl": "Verwijder meldingen met [[match]] van de tablet",
+          "en": "Remove tablet messages containing [[match]]"
+        },
+        "hint": {
+          "nl": "Laat leeg om alle meldingen te verwijderen.",
+          "en": "Leave empty to remove all messages."
+        },
+        "args": [
+          {
+            "type": "text",
+            "name": "match",
+            "required": false,
+            "title": {
+              "nl": "Tekst bevat",
+              "en": "Text contains"
+            },
+            "placeholder": {
+              "nl": "leeg = alles",
+              "en": "empty = all"
+            }
+          }
+        ]
+      },
+      {
+        "id": "show_page",
+        "title": {
+          "nl": "Ga naar een pagina op de tablet",
+          "en": "Go to a tablet page"
+        },
+        "titleFormatted": {
+          "nl": "Ga naar pagina [[page]]",
+          "en": "Go to page [[page]]"
+        },
+        "args": [
+          {
+            "type": "autocomplete",
+            "name": "page",
+            "title": {
+              "nl": "Pagina",
+              "en": "Page"
+            }
+          }
+        ]
+      },
+      {
+        "id": "night_mode",
+        "title": {
+          "nl": "Zet de nachtmodus",
+          "en": "Set night mode"
+        },
+        "titleFormatted": {
+          "nl": "Zet de nachtmodus [[mode]]",
+          "en": "Set night mode [[mode]]"
+        },
+        "args": [
+          {
+            "type": "dropdown",
+            "name": "mode",
+            "title": {
+              "nl": "Stand",
+              "en": "Mode"
+            },
+            "values": [
+              {
+                "id": "on",
+                "label": {
+                  "nl": "aan",
+                  "en": "on"
+                }
+              },
+              {
+                "id": "off",
+                "label": {
+                  "nl": "uit",
+                  "en": "off"
+                }
+              },
+              {
+                "id": "auto",
+                "label": {
+                  "nl": "automatisch (op tijd)",
+                  "en": "automatic (by time)"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "wake_screen",
+        "title": {
+          "nl": "Zet het scherm van de tablet aan",
+          "en": "Wake the tablet screen"
+        },
+        "hint": {
+          "nl": "Haalt het klokscherm weg en zet in Fully Kiosk het scherm aan.",
+          "en": "Hides the clock screen and turns the screen on in Fully Kiosk."
+        }
+      },
+      {
+        "id": "speak",
+        "title": {
+          "nl": "Laat de tablet iets zeggen",
+          "en": "Let the tablet speak"
+        },
+        "titleFormatted": {
+          "nl": "Laat de tablet [[text]] zeggen",
+          "en": "Let the tablet say [[text]]"
+        },
+        "args": [
+          {
+            "type": "text",
+            "name": "text",
+            "title": {
+              "nl": "Tekst",
+              "en": "Text"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reload",
+        "title": {
+          "nl": "Herlaad alle dashboards",
+          "en": "Reload all dashboards"
+        }
+      }
+    ]
+  }
 }

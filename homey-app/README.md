@@ -31,6 +31,23 @@ De login gaat even via `https://teunnes.github.io/Tablettest/` (Spotify wil een 
 en komt dan terug op je Homey. Die Redirect URI staat al in je Spotify-app.
 Daarna hebben alle apparaten Spotify.
 
+## Flowkaarten
+
+De app voegt kaarten toe aan Homey-flows:
+
+- **Als:** *Knop op het dashboard is ingedrukt* — maak eerst een knop-tegel (+ Tegel → Knop).
+- **En:** *Nachtmodus is (niet) aan*.
+- **Dan:**
+  - *Toon een melding op de tablet* — tekst, icoon, kleur, en hoe lang (blijft staan, groot venster, 10 min, 1 uur, tot middernacht).
+  - *Verwijder meldingen van de tablet* (alle, of die een bepaalde tekst bevatten).
+  - *Ga naar pagina…*
+  - *Zet de nachtmodus aan / uit / automatisch*.
+  - *Zet het scherm van de tablet aan*.
+  - *Laat de tablet iets zeggen* (Fully Kiosk of de browser).
+  - *Herlaad alle dashboards*.
+
+Meldingen staan in de app zelf: elke tablet ziet ze, en wegtikken op één tablet haalt ze overal weg.
+
 ## Bijwerken
 
 Het dashboard haalt zelf elk uur de nieuwste versie van GitHub op; daarvoor hoef je niets te doen.

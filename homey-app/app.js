@@ -73,6 +73,8 @@ class TabletDashboard extends Homey.App {
     this.homey.settings.on('set', key => this.onSetting(key));
 
     this.homey.setInterval(() => this.broadcast(null), 25e3);   // houdt verbindingen open
+    this.homey.setInterval(() => this.sweepMessages(), 60e3);   // verlopen meldingen opruimen
+    this.registerFlow();
     this.startRealtime().catch(err => { this.rtErr = err.message; this.error('Live:', err.message); });
   }
 
@@ -188,6 +190,18 @@ class TabletDashboard extends Homey.App {
       }
     }
 
+    if (p === '/flow/button' && req.method === 'POST') {
+      const { id } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+      const b = this.buttons().find(x => x.id === id); if (!b) return this.json(res, 404, { error: 'Knop onbekend' });
+      await this.buttonTrigger.trigger({}, { id: b.id });
+      return this.json(res, 200, { ok: true });
+    }
+    if (p === '/flow/dismiss' && req.method === 'POST') {
+      const { id } = JSON.parse((await readBody(req)).toString('utf8') || '{}'), fs = this.flowState;
+      this.setFlowState({ ...fs, messages: fs.messages.filter(m => m.id !== id) });
+      return this.json(res, 200, { ok: true });
+    }
+
     if (p === '/spotify/status') return this.json(res, 200, { clientId: this.sp.clientId || '', linked: !!this.sp.refresh });
     if (p === '/spotify/client' && req.method === 'POST') {
       const { clientId } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
@@ -233,10 +247,79 @@ class TabletDashboard extends Homey.App {
     res.end(r.body);
   }
 
+  /* ---------- Flowkaarten: Homey stuurt het dashboard aan ---------- */
+  get flowState() { return this.homey.settings.get('flowState') || { messages: [], night: 'auto' }; }
+  setFlowState(fs) { this.homey.settings.set('flowState', fs); this.broadcast({ t: 'flowstate', ...fs }); }
+
+  pages() { const st = this.store; return st.dash && Array.isArray(st.dash.pages) ? st.dash.pages : []; }
+  buttons() {
+    const out = [];
+    for (const pg of this.pages()) for (const t of pg.tiles || []) if (t.type === 'button') out.push({ id: t.id, name: t.label || 'Knop', description: pg.name });
+    return out;
+  }
+  isNight() {
+    const fs = this.flowState; if (fs.night === 'on') return true; if (fs.night === 'off') return false;
+    const set = this.store.settings || {}; if (set.nightOn === 'off') return false;
+    const hm = (x, d) => { const m = String(x || d).match(/(\d+):(\d+)/); return m ? +m[1] * 60 + +m[2] : 0; };
+    const from = hm(set.nightFrom, '22:30'), to = hm(set.nightTo, '07:00'), d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+    // Homey draait in UTC-tijd van de klok van Homey zelf; gebruik de tijdzone van Homey
+    let local = now;
+    try { const tz = this.homey.clock.getTimezone(); const p = new Intl.DateTimeFormat('nl-NL', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(d).split(':'); local = +p[0] * 60 + +p[1]; } catch (err) { /* lokale tijd */ }
+    return from <= to ? local >= from && local < to : local >= from || local < to;
+  }
+  sweepMessages() {
+    const fs = this.flowState, now = Date.now(), keep = fs.messages.filter(m => !m.until || m.until > now);
+    if (keep.length !== fs.messages.length) this.setFlowState({ ...fs, messages: keep });
+  }
+  untilFor(mode) {
+    if (mode === '10m') return Date.now() + 10 * 60e3;
+    if (mode === '1h') return Date.now() + 60 * 60e3;
+    if (mode === 'today') {
+      let tz = 'Europe/Amsterdam'; try { tz = this.homey.clock.getTimezone() || tz; } catch (err) { /* standaard */ }
+      const now = new Date(), p = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now).split(':').map(Number);
+      return now.getTime() + ((24 * 3600 - (p[0] * 3600 + p[1] * 60 + p[2])) * 1000);
+    }
+    return null;
+  }
+  registerFlow() {
+    const f = this.homey.flow;
+    this.buttonTrigger = f.getTriggerCard('button_pressed');
+    this.buttonTrigger.registerRunListener(async (args, state) => args.button && args.button.id === state.id);
+    this.buttonTrigger.registerArgumentAutocompleteListener('button', async q => this.buttons().filter(b => b.name.toLowerCase().includes(String(q || '').toLowerCase())));
+
+    f.getConditionCard('night_active').registerRunListener(async () => this.isNight());
+
+    f.getActionCard('show_message').registerRunListener(async args => {
+      const text = String(args.message || '').trim(); if (!text) throw new Error('Geen tekst');
+      const msg = { id: crypto.randomBytes(6).toString('hex'), text, icon: args.icon || 'info', color: args.color || 'blue', mode: args.mode || 'sticky', at: Date.now(), until: this.untilFor(args.mode) };
+      const fs = this.flowState;
+      const messages = fs.messages.filter(m => m.text !== text).concat(msg).slice(-20);   // zelfde tekst: vervangen
+      this.setFlowState({ ...fs, messages });
+      this.broadcast({ t: 'msg', msg });
+    });
+    f.getActionCard('clear_messages').registerRunListener(async args => {
+      const q = String(args.match || '').trim().toLowerCase(), fs = this.flowState;
+      this.setFlowState({ ...fs, messages: q ? fs.messages.filter(m => !m.text.toLowerCase().includes(q)) : [] });
+    });
+    const pageAction = f.getActionCard('show_page');
+    pageAction.registerArgumentAutocompleteListener('page', async q => this.pages().map((p, i) => ({ id: i, name: p.name || 'Pagina ' + (i + 1) }))
+      .filter(p => p.name.toLowerCase().includes(String(q || '').toLowerCase())));
+    pageAction.registerRunListener(async args => {
+      const i = this.pages().findIndex((p, n) => n === Number(args.page && args.page.id) || p.name === (args.page && args.page.name));
+      if (i < 0) throw new Error('Pagina bestaat niet meer');
+      this.broadcast({ t: 'do', do: 'page', page: i });
+    });
+    f.getActionCard('night_mode').registerRunListener(async args => this.setFlowState({ ...this.flowState, night: args.mode || 'auto' }));
+    f.getActionCard('wake_screen').registerRunListener(async () => this.broadcast({ t: 'do', do: 'wake' }));
+    f.getActionCard('speak').registerRunListener(async args => this.broadcast({ t: 'do', do: 'speak', text: String(args.text || '') }));
+    f.getActionCard('reload').registerRunListener(async () => this.broadcast({ t: 'do', do: 'reload' }));
+  }
+
   /* ---------- Live: Homey-socket → Server-Sent Events naar de dashboards ---------- */
   events(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write(`data: ${JSON.stringify({ t: 'live', live: this.live, err: this.rtErr })}\n\n`);
+    res.write(`data: ${JSON.stringify({ t: 'flowstate', ...this.flowState })}\n\n`);
     this.clients.add(res);
     req.on('close', () => this.clients.delete(res));
   }
