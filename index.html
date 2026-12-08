@@ -768,7 +768,7 @@ const isLoggedIn = () => APP ? !!(APP.spotify?.linked && LS.get('clientId')) : !
 /* ---------- Playback actions ---------- */
 async function activeDeviceId() {
   if (state.player?.device?.id) return state.player.device.id;
-  const { devices } = await api('/me/player/devices');
+  const { devices = [] } = (await api('/me/player/devices')) || {};
   const pick = devices.find(d => d.name.toLowerCase().includes(preferredDevice())) || devices[0];
   if (!pick) { toast('Geen Spotify-speakers gevonden. Zet de Soundbar aan.', true); throw new Error('no device'); }
   return pick.id;
@@ -2107,7 +2107,7 @@ function openPicker() {
       ${opt('arrange', '💡 Verlichting indelen', 'Lampen-tegel hier + pagina met een tegel per ruimte')}</div>`);
 }
 function pickList(title, items, back = 'menu') {
-  openModal(`${sheetHead(title, back)}<input id="pf" type="search" placeholder="Zoeken…" aria-label="Zoeken">
+  openModal(`${sheetHead(esc(title), back)}<input id="pf" type="search" placeholder="Zoeken…" aria-label="Zoeken">
     <div class="opt-list" id="pl">${items.map(it => it.grp ? `<div class="grp">${esc(it.grp)}</div>`
       : `<button class="opt" data-pickval='${esc(JSON.stringify(it.val))}'><b>${esc(it.label)}</b><span>${esc(it.sub || '')}</span></button>`).join('')}</div>`);
   $('#pf').oninput = e => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#pl .opt').forEach(o => o.classList.toggle('hidden', !o.textContent.toLowerCase().includes(q))); };
@@ -2122,7 +2122,7 @@ async function pick(k) {
     if (!isLoggedIn()) return toast('Koppel eerst Spotify', true);
     const r = await api('/me/playlists?limit=50');
     return pickList('Kies een playlist', [{ label: 'Liked Songs', sub: 'Je favorieten', val: { type: 'playlist', uri: 'liked', name: 'Liked Songs' } },
-      ...r.items.filter(Boolean).map(p => ({ label: p.name, sub: (p.tracks?.total ?? '') + ' nummers', val: { type: 'playlist', uri: p.uri, name: p.name, art: img(p.images, 300) } }))]);
+      ...(r?.items || []).filter(Boolean).map(p => ({ label: p.name, sub: (p.tracks?.total ?? '') + ' nummers', val: { type: 'playlist', uri: p.uri, name: p.name, art: img(p.images, 300) } }))]);
   }
   if (!homeyOn()) { closeModal(); return toast('Koppel eerst Homey bij Instellingen', true); }
   if (!HY.devices) { toast('Homey laden…'); await homeyPoll(); if (!HY.devices) return toast(HY.err || 'Homey niet bereikbaar', true); }
@@ -2320,7 +2320,7 @@ async function quickPlay(uri) {
   if (ctx && ctx === uri) return act.toggle();
   if (uri === 'liked') {
     const r = await api('/me/tracks?limit=50');
-    await playContext({ uris: r.items.map(x => x.track.uri) });
+    await playContext({ uris: (r?.items || []).map(x => x.track?.uri).filter(Boolean) });
   } else await playContext({ context_uri: uri });
   toast('Speelt af');
 }
@@ -2421,7 +2421,7 @@ function renderPlayer() {
 async function renderDevices() {
   const main = $('#main');
   main.innerHTML = '<h2>Speakers</h2><div class="sub">Laden…</div>';
-  const { devices } = await api('/me/player/devices');
+  const { devices = [] } = (await api('/me/player/devices')) || {};
   const icon = t => ({ Smartphone: I.phone, Computer: I.computer, TV: I.tv }[t] || I.speaker);
   main.innerHTML = `<h2>Speakers</h2>
     <p class="sub">Tik op een speaker om de muziek daarheen te verplaatsen. Staat je Soundbar er niet tussen? Zet hem aan of open Spotify er één keer op.</p>
@@ -2462,7 +2462,7 @@ function wireFilter(id) {
 async function renderPlaylists() {
   const main = $('#main'); main.innerHTML = '<h2>Playlists</h2><div class="sub">Laden…</div>';
   const items = []; let url = '/me/playlists?limit=50';
-  while (url && items.length < 200) { const r = await api(url); items.push(...r.items.filter(Boolean)); url = r.next; }
+  while (url && items.length < 200) { const r = await api(url); items.push(...(r?.items || []).filter(Boolean)); url = r?.next; }
   main.innerHTML = `<h2>Playlists</h2>${filterBar('flt')}
     <div class="grid">
       <button class="tile" data-open="liked"><div class="img" style="background:linear-gradient(135deg,#4b2bd6,#9bd3c7)"></div>
@@ -2474,13 +2474,13 @@ async function renderAlbums() {
   const main = $('#main'); main.innerHTML = '<h2>Albums</h2><div class="sub">Laden…</div>';
   const r = await api('/me/albums?limit=50');
   main.innerHTML = `<h2>Albums</h2>${filterBar('flt')}
-    ${r.items.length ? `<div class="grid">${r.items.map(x => tileHTML(x.album, 'album')).join('')}</div>` : '<div class="empty">Geen opgeslagen albums.</div>'}`;
+    ${r?.items?.length ? `<div class="grid">${r.items.map(x => tileHTML(x.album, 'album')).join('')}</div>` : '<div class="empty">Geen opgeslagen albums.</div>'}`;
   wireFilter('flt');
 }
 async function renderRecent() {
   const main = $('#main'); main.innerHTML = '<h2>Recent gespeeld</h2><div class="sub">Laden…</div>';
   const r = await api('/me/player/recently-played?limit=50');
-  const seen = new Set(); const tracks = r.items.map(x => x.track).filter(t => !seen.has(t.id) && seen.add(t.id));
+  const seen = new Set(); const tracks = (r?.items || []).map(x => x.track).filter(t => t && !seen.has(t.id) && seen.add(t.id));
   main.innerHTML = `<h2>Recent gespeeld</h2><div class="list">${tracks.map(t => trackRow(t)).join('')}</div>`;
 }
 async function renderQueue() {
@@ -2520,20 +2520,20 @@ async function renderDetail() {
   main.innerHTML = '<div class="sub">Laden…</div>';
   let head, name, sub, art, tracks = [], ctx = uri, extra = '';
   if (kind === 'liked') {
-    const r = await api('/me/tracks?limit=50'); tracks = r.items.map(x => x.track);
-    name = 'Liked Songs'; sub = `${r.total} nummers`; ctx = null; art = '';
+    const r = await api('/me/tracks?limit=50'); tracks = (r?.items || []).map(x => x.track).filter(Boolean);
+    name = 'Liked Songs'; sub = `${r?.total ?? tracks.length} nummers`; ctx = null; art = '';
   } else if (kind === 'playlist') {
     const p = await api(`/playlists/${id}?fields=name,uri,images,owner(display_name),tracks.total,tracks.items(track(id,uri,name,duration_ms,artists(name),album(name,images)))`);
-    name = p.name; sub = `${p.owner?.display_name || ''} · ${p.tracks.total} nummers`; art = img(p.images, 300);
-    tracks = p.tracks.items.map(x => x.track).filter(t => t && t.id);
+    name = p.name; sub = `${p.owner?.display_name || ''} · ${p.tracks?.total ?? tracks.length} nummers`; art = img(p.images, 300);
+    tracks = (p?.tracks?.items || []).map(x => x.track).filter(t => t && t.id);
   } else if (kind === 'album') {
     const a = await api('/albums/' + id);
     name = a.name; sub = `${artists(a.artists)} · ${a.release_date?.slice(0, 4) || ''}`; art = img(a.images, 300);
-    tracks = a.tracks.items.map(t => ({ ...t, album: { images: a.images, name: a.name } }));
+    tracks = (a?.tracks?.items || []).map(t => ({ ...t, album: { images: a.images, name: a.name } }));
   } else if (kind === 'artist') {
     const [a, albums] = await Promise.all([api('/artists/' + id), api(`/artists/${id}/albums?include_groups=album,single&limit=20`)]);
     name = a.name; sub = 'Artiest'; art = img(a.images, 300);
-    extra = `<div class="section-title">Albums & singles</div><div class="grid">${albums.items.map(x => tileHTML(x, 'album')).join('')}</div>`;
+    extra = `<div class="section-title">Albums & singles</div><div class="grid">${(albums?.items || []).map(x => tileHTML(x, 'album')).join('')}</div>`;
   }
   head = `<button class="back" data-back>${I.back} Terug</button>
     <div class="detail-head"><div class="img" ${bg(art)}></div><div>

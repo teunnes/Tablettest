@@ -153,9 +153,23 @@ class TabletDashboard extends Homey.App {
   }
   redirect(res, to) { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); }
 
+  /* Alleen adressen uit je eigen netwerk: een website die zich als 'jouw Homey' voordoet (DNS-rebinding) komt er niet in. */
+  allowedHost(host) {
+    const h = String(host || '').toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+    return /^(\d{1,3}\.){3}\d{1,3}$/.test(h) || h.includes(':') || /^[a-z0-9-]+$/.test(h) || h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.home.arpa');
+  }
+
   async handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
+
+    if (!this.allowedHost(req.headers.host)) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('Alleen via het IP-adres van je Homey'); }
+    // Iets wijzigen mag alleen vanaf het dashboard zelf, niet vanaf een andere website die je toevallig open hebt.
+    const origin = req.headers.origin;
+    if (!['GET', 'HEAD'].includes(req.method) && origin && origin !== 'null' && (() => { try { return new URL(origin).host !== req.headers.host; } catch (err) { return true; } })()) {
+      return this.json(res, 403, { error: 'Niet toegestaan vanaf een andere website' });
+    }
+    if (!['GET', 'HEAD'].includes(req.method) && origin === 'null') return this.json(res, 403, { error: 'Niet toegestaan' });
 
     if (p === '/' || p === '/index.html') return this.page(res);
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
