@@ -337,12 +337,31 @@
   .ts-d { display: inline-flex; align-items: center; gap: 4px; color: #2f6fe4; font-size: 12px; margin-top: 2px; }
   .tile2.colored .ts-s { color: rgba(255,255,255,.85); } .tile2.colored .ts-d { color: #fff; }
   .ts-d svg { width: 12px; height: 12px; }
-  .ws-bar { height: 4px; border-radius: 2px; background: rgba(127,127,127,.25); overflow: hidden; }
+  .ws-bar { flex: none; height: 4px; border-radius: 2px; background: rgba(127,127,127,.25); overflow: hidden; }
   .ws-bar i { display: block; height: 100%; width: 0; background: currentColor; }
   .ts-ctl { display: flex; align-items: center; justify-content: space-between; }
-  .ts-ctl button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+  .ts-ctl button { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; transition: transform .08s, background .15s; touch-action: manipulation; }
+  .ts-ctl button:active { transform: scale(.88); background: rgba(127,127,127,.15); }
+  .ts-ctl button.play:active { transform: scale(.9); background: #15171a; }
+  .ts-vol { display: flex; align-items: center; gap: 8px; }
+  .ts-vol button { flex: none; display: grid; place-items: center; width: 44px; height: 38px; border-radius: 12px; background: #f2f3f5; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .08s; }
+  .ts-vol button svg { width: 20px; height: 20px; } .ts-vol button.held, .ts-vol button:active { transform: scale(.92); background: #e3e6ea; }
+  .ts-vol .vmid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .ts-vol .vv { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; min-width: 42px; text-align: center; }
+  .ts-vol .vtrack { flex: 1; height: 6px; border-radius: 3px; background: rgba(127,127,127,.2); overflow: hidden; }
+  .ts-vol .vtrack i { display: block; height: 100%; background: var(--accent, #1ed760); transition: width .1s; }
+  .s-1x1 .ts-vol .vtrack { display: none; } .s-1x1 .ts-vol .vmid { justify-content: center; }
+  .tile2.colored .ts-vol button { background: rgba(255,255,255,.18); color: #fff; }
+  .t-spotify.loading .ws-art, .t-spotify.loading .ts-t { opacity: .45; transition: opacity .2s; }
+  .s-1x1.t-spotify { padding: 14px 16px; gap: 6px; justify-content: space-between; }
+  .s-1x1.t-spotify .ws-art { width: 48px; height: 48px; border-radius: 8px; }
+  .s-1x1.t-spotify .ts-d { display: none; }
+  .s-1x1.t-spotify .ts-t { font-size: 16px; } .s-1x1.t-spotify .ts-s { font-size: 13px; }
+  .s-1x1 .ts-ctl button { width: 42px; height: 42px; } .s-1x1 .ts-ctl button.play { width: 48px; height: 48px; }
+  .s-1x1 .ts-ctl button svg { width: 20px; height: 20px; }
+  .s-1x1 .ts-vol button { height: 34px; width: 42px; }
   .ts-ctl button svg { width: 22px; height: 22px; }
-  .ts-ctl button.play { width: 54px; height: 54px; background: #15171a; color: #fff; }
+  .ts-ctl button.play { width: 58px; height: 58px; background: #15171a; color: #fff; }
   .tile2.colored .ts-ctl button.play { background: #fff; color: #000; }
   .ts-ctl button.play svg { width: 26px; height: 26px; }
   .ts-ctl button:active { transform: scale(.92); }
@@ -604,15 +623,64 @@ async function activeDeviceId() {
   if (!pick) { toast('Geen Spotify-speakers gevonden. Zet de Soundbar aan.', true); throw new Error('no device'); }
   return pick.id;
 }
+/* Na een actie even de (verouderde) antwoorden van Spotify negeren, zodat knoppen niet terugspringen */
+const hold = { until: 0, skipFrom: null, skipUntil: 0, volUntil: 0, vol: null };
+function holdFor(ms) { hold.until = Math.max(hold.until, Date.now() + ms); clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms + 100); }
+let skipChain = Promise.resolve();
+function skip(dir) {
+  const p = state.player; if (!p?.item) return;
+  navigator.vibrate?.(8);
+  hold.skipFrom = hold.skipFrom || p.item.id; hold.skipUntil = Date.now() + 3500;
+  if (dir === 'next' && state.queue?.length) { p.item = state.queue.shift(); }
+  else document.querySelectorAll('.t-spotify, #mini, .player').forEach(el => el.classList.add('loading'));
+  p.progress_ms = 0; lastPoll = Date.now(); p.is_playing = true;
+  updateLive(); clearTimeout(pollTimer); pollTimer = setTimeout(poll, 700);
+  skipChain = skipChain.then(() => api('/me/player/' + dir, { method: 'POST' })).catch(() => { hold.skipFrom = null; poll(); });
+  return skipChain;
+}
+async function loadQueue() {
+  try { const q = await api('/me/player/queue', { quiet: true }); state.queue = (q?.queue || []).slice(0, 5); } catch { state.queue = []; }
+}
 async function playContext(body) {
   const id = await activeDeviceId();
   await api('/me/player/play?device_id=' + encodeURIComponent(id), { method: 'PUT', body });
   setTimeout(poll, 600);
 }
+/* Volume: direct tonen, en pas na een korte pauze versturen (geen stortvloed aan verzoeken) */
+let volTimer;
+function queueVol(v) {
+  hold.vol = v; hold.volUntil = Date.now() + 2500;
+  clearTimeout(volTimer); volTimer = setTimeout(() => { act.volume(v).catch(() => {}); hold.volUntil = Date.now() + 1500; }, 250);
+}
+function showVol(v) {
+  document.querySelectorAll('.t-spotify .vv, .t-speaker .big').forEach(el => { el.textContent = v + '%'; });
+  document.querySelectorAll('.t-spotify .vtrack i, .t-speaker .track i').forEach(el => { el.style.width = v + '%'; });
+}
+/* Volumeknop ingedrukt houden = herhalen, steeds sneller */
+let volRep = null;
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-vol]'); if (!b) return;
+  e.preventDefault(); const step = +b.dataset.vol; let n = 0;
+  b.classList.add('held'); act.volStep(step);
+  const go = () => { n++; act.volStep(step); volRep.t = setTimeout(go, n < 5 ? 140 : n < 15 ? 80 : 45); };
+  volRep = { b, t: setTimeout(go, 380) };
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(n => document.addEventListener(n, e => {
+  if (!volRep || (n === 'pointerleave' && e.target !== volRep.b)) return;
+  clearTimeout(volRep.t); volRep.b.classList.remove('held'); volRep = null; setTimeout(updateLive, 300);
+}, true));
 const act = {
-  async toggle() { const p = state.player; await (p?.is_playing ? api('/me/player/pause', { method: 'PUT' }) : playContext()); poll(); },
-  async next() { await api('/me/player/next', { method: 'POST' }); setTimeout(poll, 500); },
-  async prev() { await api('/me/player/previous', { method: 'POST' }); setTimeout(poll, 500); },
+  async toggle() {
+    const p = state.player;
+    if (!p?.item) { await playContext(); return; }
+    const was = p.is_playing;
+    p.progress_ms = currentPos(); lastPoll = Date.now(); p.is_playing = !was;   // meteen tonen
+    holdFor(1500); updateLive(); navigator.vibrate?.(8);
+    try { await (was ? api('/me/player/pause', { method: 'PUT' }) : api('/me/player/play', { method: 'PUT' })); }
+    catch { p.is_playing = was; hold.until = 0; updateLive(); }
+  },
+  async next() { return skip('next'); },
+  async prev() { return skip('previous'); },
   async shuffle() { await api('/me/player/shuffle?state=' + !state.player?.shuffle_state, { method: 'PUT' }); poll(); },
   async repeat() {
     const order = ['off', 'context', 'track'];
@@ -624,8 +692,7 @@ const act = {
   async volStep(delta) {
     const d = state.player?.device; if (!d) return;
     const v = Math.max(0, Math.min(100, (d.volume_percent ?? 0) + delta));
-    d.volume_percent = v; updateLive();
-    await act.volume(v);
+    d.volume_percent = v; showVol(v); queueVol(v);
   },
   async volUp() { await act.volStep(10); },
   async volDown() { await act.volStep(-10); },
@@ -648,9 +715,17 @@ async function poll() {
   clearTimeout(pollTimer);
   if (!isLoggedIn()) return;
   try {
-    state.player = await api('/me/player?additional_types=episode', { quiet: true });
-    lastPoll = Date.now();
+    const fresh = await api('/me/player?additional_types=episode', { quiet: true });
+    const now = Date.now();
+    if (now < hold.until) { pollTimer = setTimeout(poll, hold.until - now + 100); return; }
+    if (hold.skipFrom && now < hold.skipUntil && fresh?.item?.id === hold.skipFrom) { pollTimer = setTimeout(poll, 600); return; }
+    hold.skipFrom = null;
+    document.querySelectorAll('.loading').forEach(el => el.classList.remove('loading'));
+    if (now < hold.volUntil && fresh?.device) fresh.device.volume_percent = hold.vol;
+    state.player = fresh;
+    lastPoll = now;
     const id = state.player?.item?.id;
+    if (id && id !== lastTrackId) loadQueue();
     if (id && id !== lastTrackId && state.player.item.type === 'track') {
       lastTrackId = id;
       try { state.liked = (await api('/me/tracks/contains?ids=' + id, { quiet: true }))?.[0] ?? null; } catch { state.liked = null; }
@@ -1229,7 +1304,11 @@ function spotifyHTML() {
     <div class="ts-ctl">
       <button data-act="prev" aria-label="Vorige">${I.prev}</button>
       <button data-act="toggle" class="play" aria-label="${p.is_playing ? 'Pauze' : 'Afspelen'}">${p.is_playing ? I.pause : I.play}</button>
-      <button data-act="next" aria-label="Volgende">${I.next}</button></div>`;
+      <button data-act="next" aria-label="Volgende">${I.next}</button></div>
+    ${p.device?.supports_volume !== false && p.device?.volume_percent != null ? `<div class="ts-vol">
+      <button data-vol="-1" aria-label="1% zachter">${I.volDown}</button>
+      <div class="vmid"><span class="vv">${p.device.volume_percent}%</span><div class="vtrack"><i style="width:${p.device.volume_percent}%"></i></div></div>
+      <button data-vol="1" aria-label="1% harder">${I.volUp}</button></div>` : ''}`;
 }
 function speakerHTML() {
   const d = state.player?.device;
