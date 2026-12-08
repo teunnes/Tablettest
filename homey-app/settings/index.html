@@ -11,6 +11,8 @@
     #addr { font-size: 20px; font-weight: 700; word-break: break-all; }
     #qr { width: 200px; margin: 10px auto; background: #fff; padding: 8px; border-radius: 10px; }
     #qr svg { display: block; width: 100%; height: auto; }
+    .tr { display: grid; grid-template-columns: 22px 1fr; gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid rgba(127,127,127,.2); font-size: 15px; }
+    .tr small { grid-column: 2; color: #777; font-size: 13px; }
     .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
     .hint { color: #777; font-size: 13px; margin: 6px 0 0; }
   </style>
@@ -33,6 +35,13 @@
     <div class="st"><span>Spotify</span><b id="s-spotify">…</b></div>
     <div class="st"><span>Pagina's</span><b id="s-pages">…</b></div>
     <div class="st"><span>Versie dashboard</span><b id="s-source">…</b></div>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend">Alles testen</legend>
+    <p class="hint">Controleert op je eigen Homey wat er werkt: live-verbinding, flows, tijdlijn, wie is thuis, afvalkalender, stofzuiger-kamers, Spotify en de tablets die het dashboard open hebben.</p>
+    <div class="row"><button class="homey-button-primary-full" id="test">Alles testen</button></div>
+    <div id="tres"></div>
   </fieldset>
 
   <fieldset class="homey-form-fieldset">
@@ -81,7 +90,19 @@
       function load() { Homey.get('status', function (err, s) { if (!err) show(s); }); }
       Homey.get('port', function (err, v) { $('port').value = v || ''; });
       Homey.get('autoUpdate', function (err, v) { $('auto').checked = v !== false; });
-      Homey.on('settings.set', function (key) { if (key === 'status') load(); });
+      function showTest(t) {
+        if (!t) return;
+        if (t.running) { $('tres').innerHTML = '<p class="hint">Bezig met testen…</p>'; return; }
+        var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+        $('tres').innerHTML = (t.results || []).map(function (r) {
+          return '<div class="tr"><span class="' + (r.ok ? 'ok' : 'bad') + '">' + (r.ok ? '✓' : '✗') + '</span><b>' + esc(r.name) + '</b><small>' + esc(r.detail) + '</small></div>';
+        }).join('') + '<p class="hint">Getest om ' + new Date(t.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + '</p>';
+      }
+      Homey.get('selftest', function (err, t) { if (!err) showTest(t); });
+      Homey.on('settings.set', function (key) {
+        if (key === 'status') load();
+        if (key === 'selftest') Homey.get('selftest', function (err, t) { if (!err) showTest(t); });
+      });
       load();
 
       function cmd(name, msg) { Homey.set('command', { do: name, t: Date.now() }, function (err) { if (err) return Homey.alert(err.message || err); Homey.alert(msg); }); }
@@ -93,6 +114,7 @@
           Homey.set('autoUpdate', $('auto').checked, function () { Homey.alert('Opgeslagen'); });
         });
       };
+      $('test').onclick = function () { $('tres').innerHTML = '<p class="hint">Bezig met testen…</p>'; Homey.set('command', { do: 'selftest', t: Date.now() }, function () {}); };
       $('upd').onclick = function () { cmd('update', 'Bijwerken gestart. Herlaad het dashboard op je tablet.'); };
       $('splogout').onclick = function () { Homey.confirm('Spotify ontkoppelen op alle apparaten?', 'warning', function (e, ok) { if (ok) cmd('spotifyLogout', 'Spotify ontkoppeld'); }); };
       $('reset').onclick = function () { Homey.confirm('Alle pagina\'s en tegels wissen? Het dashboard deelt daarna opnieuw automatisch in.', 'warning', function (e, ok) { if (ok) cmd('resetLayout', 'Indeling gewist. Herlaad het dashboard.'); }); };

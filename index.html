@@ -577,6 +577,27 @@
   .fm-card { width: min(560px, 100%); border-radius: 26px; padding: 30px 28px 24px; color: #fff; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.4); animation: up .3s ease-out; }
   .fm-card .fm-ic { font-size: 64px; line-height: 1; } .fm-card .fm-t { font-size: 30px; font-weight: 700; margin-top: 14px; line-height: 1.2; } .fm-card .fm-time { opacity: .8; margin-top: 6px; }
   .fm-btns { display: flex; gap: 10px; margin-top: 22px; } .fm-btns .btn { flex: 1; height: 52px; font-size: 17px; } .fm-btns .btn { background: #fff; color: #15171a; } .fm-btns .btn.ghost { background: rgba(255,255,255,.18); color: #fff; }
+  .vac-rooms { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+  .vac-rooms button { padding: 7px 12px; border-radius: 999px; background: rgba(127,127,127,.14); font-weight: 600; font-size: 14px; }
+  .vac-rooms.big button { padding: 12px 18px; font-size: 16px; background: #f1f3f6; } .vac-rooms button[aria-pressed=true] { background: #2f6fe4; color: #fff; }
+  .sheet.vacsheet { width: min(760px, 100%); }
+  .vac-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; } .vac-st { display: flex; flex-direction: column; gap: 4px; } .vac-st b { font-size: 22px; }
+  .vac-btns { display: flex; gap: 8px; } .vac-warn { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: #fff7ed; color: #9a3412; font-weight: 600; }
+  .seg.wide { display: flex; } .seg.wide button { flex: 1; }
+  .vac-maint { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+  .vm { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 10px; font-size: 14px; } .vm i { height: 8px; border-radius: 4px; background: #eceef1; overflow: hidden; display: block; } .vm i b { display: block; height: 100%; }
+  .vm em { font-style: normal; font-weight: 600; } .vm:not(:has(i)) { grid-template-columns: 110px 1fr; } .vm em.ok { color: #15803d; } .vm em.bad { color: #c2410c; }
+  .cof { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .cof .name { margin-top: auto; } .cof .cof-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .cof-ring { position: absolute; top: 12px; right: 12px; width: 64px; height: 64px; } .cof-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .cof-ring circle { fill: none; stroke-width: 7; stroke-linecap: round; } .cof-ring .bg { stroke: rgba(127,127,127,.2); } .cof-ring .fg { stroke: #f59e0b; transition: stroke-dasharray .6s; }
+  .cof.ready .cof-ring .fg { stroke: #22c55e; } .cof-ring span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; }
+  .cof.off .cof-ring span { filter: grayscale(1); opacity: .6; } .cof.off .cof-ring .fg { opacity: 0; } .cof.heating .cof-ring span { animation: pulse-s 1.6s infinite; }
+  @keyframes pulse-s { 50% { transform: scale(1.12); } }
+    .btn:disabled { opacity: .4; pointer-events: none; }
+  .t-waste .w-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .w-row { display: flex; align-items: center; gap: 12px; } .w-row .bin { width: 40px; height: 40px; flex: none; } .w-row b { display: block; font-size: 19px; } .w-row span { font-size: 13px; color: #6b717a; }
+  .tile2.colored .w-row span { color: rgba(255,255,255,.8); } .w-none { font-size: 16px; font-weight: 600; } .w-none span { font-weight: 400; font-size: 14px; }
   .t-add { align-items: center; justify-content: center; border: 2px dashed #b9bec6; background: transparent; color: #7b818a; font-size: 18px; font-weight: 600; cursor: pointer; box-shadow: none; }
 
   /* Keuzevenster */
@@ -1075,7 +1096,7 @@ async function homeyPoll() {
   if (state.sheet) renderSheet();
   homeyTimer = setTimeout(homeyPoll, RT.live ? 60000 : document.hidden || state.view !== 'home' ? 20000 : 4000);
 }
-const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence', 'timeline', 'gauge', 'text'];
+const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence', 'timeline', 'gauge', 'text', 'waste'];
 const dev = id => HY.devices?.[id];
 const capv = (d, c) => d?.capabilitiesObj?.[c]?.value;
 function zoneTree(zoneId) {
@@ -1191,7 +1212,7 @@ function openDetail(t) {
   else return;
   renderSheet(true);
 }
-const sheetDeps = () => !state.sheet || ['weather', 'people'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
+const sheetDeps = () => !state.sheet || ['weather', 'people'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'vacuum' ? [state.sheet.id] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
 function pct(v) { return Math.round((v ?? 0) * 100); }
 function lightControls(d, compact) {
   const c = d.capabilitiesObj, on = !!c.onoff?.value;
@@ -1209,6 +1230,7 @@ function lightControls(d, compact) {
 }
 function renderSheet(open) {
   const s = state.sheet; if (!s) return;
+  if (s.kind === 'vacuum') return renderVacuumSheet(open);
   if (s.kind === 'weather') return renderWeatherSheet(open);
   if (s.kind === 'people') return renderPeopleSheet(open);
   if (!open && !$('#modal')) { state.sheet = null; return; }
@@ -1737,6 +1759,7 @@ function kindOf(d) {
   if (c['bshc_string.remaining_time'] || c['bshc_string.progress']) return 'homeconnect';
   if (c.CMD_SET_ARMING) return 'alarm';
   if (c.NTFY_PRESS_DOORBELL || d.class === 'doorbell') return 'doorbell';
+  if (d.class === 'coffeemachine' && c.onoff) return 'coffee';
   return null;
 }
 /* Programma-status van wasmachine / vaatwasser */
@@ -1776,6 +1799,7 @@ const SMART = {
       <div class="big">${cleaning && prog != null ? prog + '%' : bat != null ? Math.round(bat) + '%' : '–'}</div>
       <div class="name">${esc(t.label || d.name)}</div>
       <div class="sub2 ${warn ? 'warn-t' : ''}">${esc(warn || (VAC_NL[st] || st) + (cleaning && room && room !== '-' ? ' · ' + room : cleaning ? '' : ' · accu'))}</div>
+      ${tileSize(t)[1] >= 2 ? `<div class="sub2" style="margin-top:4px">${[c.dreame_cleaned_area?.value != null && !cleaning ? 'Laatst ' + c.dreame_cleaned_area.value + ' m² in ' + (c.dreame_cleaning_time?.value ?? '?') + ' min' : '', vacuumWarnings(d).length > 1 ? vacuumWarnings(d).length + ' meldingen' : ''].filter(Boolean).join(' · ')}</div>` + vacRoomChips(d, t) : ''}
       <div class="seg">${cleaning ? `<button data-tact="vac" data-v="stopped" data-tid="${t.id}">Pauze</button>` : `<button data-tact="vac" data-v="cleaning" data-tid="${t.id}">Start</button>`}
         <button data-tact="vac" data-v="docked" data-tid="${t.id}">Naar dock</button></div>`;
   },
@@ -1817,6 +1841,154 @@ function vacuumWarnings(d) {
   if (c.dreame_dust_bag?.value === 'full') w.push('Stofzak vol');
   return w;
 }
+
+/* ---------- Kaarten van apps uitvoeren (bijv. kamers schoonmaken) via de Homey Web API ---------- */
+const cardUri = id => id.split(':', 3).join(':');
+const cardRun = (id, args) => homey(`/manager/flow/flowcardaction/${encodeURIComponent(cardUri(id))}/${encodeURIComponent(id)}/run`, { method: 'POST', body: { args } });
+const cardAuto = (id, name, query = '') => homey(`/manager/flow/flowcardaction/${encodeURIComponent(cardUri(id))}/${encodeURIComponent(id)}/autocomplete?name=${encodeURIComponent(name)}&query=${encodeURIComponent(query)}`);
+
+/* ---------- Robotstofzuiger: kamers, modus, onderhoud ---------- */
+const VACR = {};          // per stofzuiger: { at, rooms: [{id, name}], combos: [...], err }
+const roomCard = id => `homey:device:${id}:start_multi_room_cleaning_simple`;
+async function loadVacRooms(id, force) {
+  const v = VACR[id] || (VACR[id] = { at: 0, rooms: [], combos: [] });
+  if (!force && Date.now() - v.at < 30 * 60e3) return v;
+  v.at = Date.now();
+  try {
+    const res = await cardAuto(roomCard(id), 'rooms');
+    const list = Array.isArray(res) ? res : res?.results || [];
+    v.combos = list; v.err = null;
+    v.rooms = list.filter(x => /rooms:\d+$/.test(String(x.id))).map(x => ({ id: String(x.id).split(':').pop(), name: String(x.name).replace(/\s*\(.*\)\s*$/, ''), floor: String(x.id).split(':rooms:')[0] }));
+  } catch (e) { v.err = e.message; }
+  refreshTiles(t => t.deviceId === id); if (state.sheet?.kind === 'vacuum' && state.sheet.id === id) renderVacuumSheet();
+  return v;
+}
+const roomName = (devId, r) => dash.roomNames?.[devId]?.[r.id] || r.name;
+function vacRoomChips(d, t) {
+  const v = VACR[d.id]; if (!v) { loadVacRooms(d.id); return ''; }
+  if (!v.rooms.length) return '';
+  return `<div class="vac-rooms">${v.rooms.map(r => `<button data-tact="vacroom" data-room="${esc(r.id)}" data-tid="${t.id}">${esc(roomName(d.id, r))}</button>`).join('')}</div>`;
+}
+async function vacClean(id, roomIds) {
+  const v = await loadVacRooms(id); if (!v.rooms.length) return toast('Geen kamers gevonden bij de stofzuiger', true);
+  const ids = [...roomIds].map(Number).sort((a, b) => a - b), floor = v.rooms[0].floor, key = floor + ':rooms:' + ids.join(',');
+  const arg = v.combos.find(x => String(x.id) === key) || { id: key, name: ids.map(i => v.rooms.find(r => +r.id === i)?.name).join(' + ') };
+  try { await cardRun(roomCard(id), { rooms: arg }); toast('Schoonmaken: ' + ids.map(i => roomName(id, v.rooms.find(r => +r.id === i) || { id: i, name: 'kamer ' + i })).join(', ')); }
+  catch (e) { toast('Starten lukt niet: ' + e.message + (APP ? '' : ' (de API-sleutel heeft het recht Flows nodig)'), true); }
+}
+function openVacuum(id) { state.sheet = { kind: 'vacuum', id, sel: new Set() }; renderVacuumSheet(true); loadVacRooms(id); }
+const VAC_MODE = [['sweeping', 'Zuigen'], ['mopping', 'Dweilen'], ['sweeping_and_mopping', 'Zuigen + dweilen'], ['mopping_after_sweeping', 'Eerst zuigen']];
+const VAC_SUCTION = [['quiet', 'Stil'], ['standard', 'Normaal'], ['strong', 'Sterk'], ['turbo', 'Turbo']];
+function renderVacuumSheet(open) {
+  const s = state.sheet; if (!s || s.kind !== 'vacuum') return;
+  if (!open && !$('#modal')) { state.sheet = null; return; }
+  const d = dev(s.id); if (!d) return closeModal();
+  const c = d.capabilitiesObj, st = c.vacuumcleaner_state?.value, cleaning = st === 'cleaning', v = VACR[d.id];
+  const seg = (cap, opts) => c[cap]?.setable ? `<div class="seg wide">${opts.map(([id, l]) => `<button data-vcap="${cap}" data-v="${id}" aria-pressed="${c[cap].value === id}">${l}</button>`).join('')}</div>` : '';
+  const bar = (label, cap) => c[cap]?.value == null ? '' : `<div class="vm"><span>${label}</span><i><b style="width:${c[cap].value}%;background:${c[cap].value <= 10 ? '#dc2626' : c[cap].value <= 25 ? '#f59e0b' : '#22c55e'}"></b></i><em class="${c[cap].value <= 10 ? 'bad' : ''}">${Math.round(c[cap].value)}%${c[cap].value <= 10 ? ' · vervangen' : ''}</em></div>`;
+  const tank = (label, cap, okv) => c[cap]?.value == null ? '' : `<div class="vm"><span>${label}</span><em class="${c[cap].value === okv ? 'ok' : 'bad'}">${esc(capTitle(d, cap, c[cap].value) === 'OK' ? 'In orde' : ({ installed: 'In orde', low_water: 'Bijna leeg', no_water: 'Leeg', full: 'Vol', not_installed: 'Niet geplaatst', not_installed_or_full: 'Vol of niet geplaatst' }[c[cap].value] || capTitle(d, cap, c[cap].value)))}</em></div>`;
+  const warn = vacuumWarnings(d);
+  const html = `${sheetHead(esc(d.name))}
+    <div class="vac-top"><div class="vac-st"><b>${esc(VAC_NL[st] || st || '–')}</b>
+      <span class="muted">${[c.measure_battery?.value != null ? '🔋 ' + Math.round(c.measure_battery.value) + '%' : '', cleaning && c.dreame_cleaning_progress?.value != null ? c.dreame_cleaning_progress.value + '% klaar' : '',
+        cleaning && c.dreame_current_room?.value && c.dreame_current_room.value !== '-' ? 'nu: ' + esc(c.dreame_current_room.value) : '',
+        c.dreame_cleaned_area?.value != null ? (cleaning ? '' : 'laatst ') + c.dreame_cleaned_area.value + ' m² in ' + (c.dreame_cleaning_time?.value ?? '?') + ' min' : ''].filter(Boolean).join(' · ')}</span></div>
+      <div class="vac-btns">${cleaning ? `<button class="btn" data-vst="stopped">⏸ Pauze</button>` : `<button class="btn" data-vst="cleaning">▶ Hele huis</button>`}
+        <button class="btn ghost" data-vst="docked">⌂ Naar dock</button>${d.capabilitiesObj && v ? `<button class="btn ghost" data-vcard="vacuum_locate">🔊 Zoek</button>` : ''}</div></div>
+    ${warn.length ? `<div class="vac-warn">⚠️ ${warn.map(esc).join(' · ')}</div>` : ''}
+    <div class="grp">Kamers <span style="text-transform:none;font-weight:500">· tik kamers aan en start</span></div>
+    ${!v ? '<p class="muted">Kamers laden…</p>' : v.err ? `<p class="muted">Kamers ophalen lukt niet: ${esc(v.err)}</p>` : !v.rooms.length ? '<p class="muted">Geen kamers gevonden.</p>'
+      : `<div class="vac-rooms big">${v.rooms.map(r => `<button data-vroom="${esc(r.id)}" aria-pressed="${s.sel.has(r.id)}">${esc(roomName(d.id, r))}</button>`).join('')}</div>
+        <div style="display:flex;gap:10px;margin-top:10px"><button class="btn" data-vgo ${s.sel.size ? '' : 'disabled'}>Start ${s.sel.size ? s.sel.size + (s.sel.size === 1 ? ' kamer' : ' kamers') : ''}</button>
+        <button class="btn ghost" data-vnames>✎ Namen</button></div>`}
+    ${c.dreame_cleaning_mode ? `<div class="grp">Wat doen</div>${seg('dreame_cleaning_mode', VAC_MODE)}` : ''}
+    ${c.dreame_suction_level ? `<div class="grp">Zuigkracht</div>${seg('dreame_suction_level', VAC_SUCTION)}` : ''}
+    <div class="grp">Onderhoud</div><div class="vac-maint">
+      ${tank('Schoonwatertank', 'dreame_water_tank', 'installed')}${tank('Vuilwatertank', 'dreame_dirty_water_tank', 'installed')}${tank('Stofzak', 'dreame_dust_bag', 'installed')}
+      ${bar('Hoofdborstel', 'dreame_main_brush_left')}${bar('Zijborstel', 'dreame_side_brush_left')}${bar('Filter', 'dreame_filter_left')}${bar('Sensoren', 'dreame_sensor_dirty_left')}${bar('Dweilpad', 'dreame_mop_pad_left')}</div>`;
+  const cur = $('#modal .sheet.vacsheet');
+  if (cur) { if (cur._html !== html) { const stp = cur.scrollTop; cur.innerHTML = html; cur._html = html; cur.scrollTop = stp; } return; }
+  openModal(html); const sh = $('#modal .sheet'); sh.classList.add('detail', 'vacsheet'); sh._html = html;
+}
+document.addEventListener('click', async e => {
+  const s = state.sheet; if (s?.kind !== 'vacuum' || !e.target.closest('#modal')) return;
+  const b = e.target.closest('[data-vroom],[data-vgo],[data-vst],[data-vcap],[data-vcard],[data-vnames]'); if (!b) return;
+  e.stopPropagation();
+  if (b.dataset.vroom) { s.sel.has(b.dataset.vroom) ? s.sel.delete(b.dataset.vroom) : s.sel.add(b.dataset.vroom); return renderVacuumSheet(); }
+  if (b.hasAttribute('data-vgo')) { const ids = [...s.sel]; s.sel.clear(); renderVacuumSheet(); return vacClean(s.id, ids); }
+  if (b.dataset.vst) return setCap(s.id, 'vacuumcleaner_state', b.dataset.vst);
+  if (b.dataset.vcap) return setCap(s.id, b.dataset.vcap, b.dataset.v);
+  if (b.dataset.vcard) { try { await cardRun(`homey:device:${s.id}:${b.dataset.vcard}`, {}); toast('Stofzuiger laat zich horen'); } catch (err) { toast(err.message, true); } return; }
+  if (b.hasAttribute('data-vnames')) {
+    const v = VACR[s.id]; dash.roomNames = dash.roomNames || {}; const map = dash.roomNames[s.id] = dash.roomNames[s.id] || {};
+    for (const r of v.rooms) { const n = prompt(`Naam voor ${r.name}:`, map[r.id] || r.name); if (n == null) break; if (n.trim() && n.trim() !== r.name) map[r.id] = n.trim(); else delete map[r.id]; }
+    saveDash(); renderVacuumSheet(); refreshTiles(t => t.deviceId === s.id);
+  }
+}, true);
+
+/* ---------- Espressomachine: opwarmen, klaar, en wanneer hij automatisch uitgaat ---------- */
+function autoOffTimes(d) {
+  // Zoek flows "om HH:MM … zet uit" die dit apparaat (of alle koffiemachines in een zone) uitzetten.
+  const out = [];
+  for (const f of HY.flows || []) {
+    if (f.adv || f.enabled === false || f.trigger?.id !== 'homey:manager:cron:time_exactly') continue;
+    const offs = (f.actions || []).some(a => a.id === `homey:device:${d.id}:off` || (a.id === `homey:device:${d.id}:onoff` && a.args?.onoff === false)
+      || (/^homey:zone:.+:turn_off$/.test(a.id) && a.args?.class === d.class));
+    if (!offs) continue;
+    const day = (f.conditions || []).find(c => c.id === 'homey:manager:cron:day_equals')?.args?.day;
+    out.push({ time: f.trigger.args?.time, day: day || 'all', name: f.name });
+  }
+  return out.filter(x => x.time).sort((a, b) => a.time.localeCompare(b.time));
+}
+const DAYKIND = { weekday: 'werkdagen', weekend: 'weekend', all: '' };
+function nextAutoOff(d) {
+  const now = new Date(), wd = now.getDay(), isWk = wd === 0 || wd === 6, hm2 = now.toTimeString().slice(0, 5);
+  return autoOffTimes(d).find(x => (x.day === 'all' || (x.day === 'weekend') === isWk) && x.time > hm2);
+}
+SMART.coffee = (t, d) => {
+  const c = d.capabilitiesObj, on = !!c.onoff.value, warm = (t.warm || 20) * 60e3;
+  const since = c.onoff.lastUpdated ? Date.now() - new Date(c.onoff.lastUpdated) : warm, ready = on && since >= warm;
+  const left = Math.max(1, Math.ceil((warm - since) / 60e3)), frac = Math.min(1, since / warm), na = on && nextAutoOff(d), all = autoOffTimes(d);
+  const R = 34, L = 2 * Math.PI * R;
+  return `<div class="cof ${on ? ready ? 'ready' : 'heating' : 'off'}">
+      <div class="cof-ring"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="${R}" class="bg"/><circle cx="40" cy="40" r="${R}" class="fg" style="stroke-dasharray:${(on ? frac : 0) * L} ${L}"/></svg><span>☕</span></div>
+      <div class="big">${!on ? 'Uit' : ready ? 'Klaar' : 'nog ' + left + ' min'}</div>
+      <div class="name">${esc(t.label || d.name)}</div>
+      <div class="sub2 cof-sub">${!on ? (all.length ? 'Gaat automatisch uit om ' + all.map(x => x.time + (DAYKIND[x.day] ? ' (' + DAYKIND[x.day] + ')' : '')).join(', ') : 'Tik om aan te zetten')
+        : (ready ? 'Op temperatuur' : 'Opwarmen') + (na ? ' · gaat uit om ' + na.time : '')}</div></div>`;
+};
+
+/* ---------- Afvalkalender (uit de IcalCalendar-app: tags 'Events vandaag/morgen over …') ---------- */
+const WASTE = { at: 0, today: [], tomorrow: [], next: null, cal: null, err: null };
+const WASTE_TYPES = [[/plastic|pmd|pbd|verpakking/i, 'Plastic', '#f97316'], [/papier|karton/i, 'Papier', '#2563eb'], [/gft|groen|tuin|bio/i, 'GFT', '#16a34a'],
+  [/glas/i, 'Glas', '#0d9488'], [/textiel/i, 'Textiel', '#7c3aed'], [/kerstboom/i, 'Kerstboom', '#15803d'], [/rest|grijs|grof/i, 'Restafval', '#6b7280']];
+const wasteType = txt => { const m = WASTE_TYPES.find(([re]) => re.test(txt)); return m ? { name: m[1], color: m[2] } : { name: txt.trim(), color: '#6b7280' }; };
+const splitEvents = v => String(v || '').split(/\n|;|\s\|\s|,\s(?=[A-ZÀ-Ý])/).map(x => x.replace(/\([^)]*\)/g, '').replace(/\b\d{1,2}:\d{2}(\s*-\s*\d{1,2}:\d{2})?/g, '').replace(/^[\s:-]+|[\s:-]+$/g, '').trim()).filter(Boolean);
+async function loadWaste(force) {
+  if (!homeyOn() || (!force && Date.now() - WASTE.at < 10 * 60e3)) return;
+  WASTE.at = Date.now();
+  try {
+    const all = Object.values(await homey('/manager/flowtoken/flowtoken') || {}), id = x => String(x.id || x.uri || '');
+    const cals = [...new Set(all.map(x => (id(x).match(/ical_calendar_(.+)_today$/) || [])[1]).filter(Boolean))];
+    const cal = cals.find(n => /afval|vuil|container|huisvuil|mijnafval|waste/i.test(n)) || (cals.length === 1 ? cals[0] : null);
+    WASTE.cal = cal; WASTE.err = cal ? null : 'geen afvalkalender gevonden';
+    const val = suffix => all.find(x => id(x).endsWith(`ical_calendar_${cal}_${suffix}`))?.value;
+    WASTE.today = cal ? splitEvents(val('today')).map(wasteType) : [];
+    WASTE.tomorrow = cal ? splitEvents(val('tomorrow')).map(wasteType) : [];
+    const nc = all.find(x => id(x).endsWith(':event_next_calendar_name'))?.value, nt = all.find(x => id(x).endsWith(':event_next_title'))?.value, nd = all.find(x => id(x).endsWith(':event_next_startdate'))?.value;
+    WASTE.next = cal && nc === cal && nt ? { ...wasteType(nt), date: nd } : null;
+  } catch (e) { WASTE.err = e.message; }
+  refreshTiles(t => t.type === 'waste');
+}
+const binSvg = col => `<svg viewBox="0 0 24 24" class="bin" style="color:${col}"><path fill="currentColor" d="M4 6h16l-1.4 14.2A2 2 0 0 1 16.6 22H7.4a2 2 0 0 1-2-1.8zM3 3.5h18v2H3zM9 1h6v2H9z"/><path fill="#fff" opacity=".85" d="M8 9h1.6l.5 10H8.6zm3.2 0h1.6v10h-1.6zm3.2 0H16l-.6 10h-1.5z"/></svg>`;
+TILE.waste = () => {
+  if (!homeyOn()) return needHomey();
+  if (!WASTE.at) { loadWaste(); return '<div class="muted">Afvalkalender laden…</div>'; }
+  if (WASTE.err && !WASTE.today.length && !WASTE.tomorrow.length) return `<div class="muted" style="font-weight:600">Afval</div><div class="muted">${esc(WASTE.err === 'geen afvalkalender gevonden' ? 'Geen afvalkalender gevonden. Voeg in de IcalCalendar-app een agenda met "Afval" in de naam toe.' : 'Afvalkalender ophalen lukt niet: ' + WASTE.err)}</div>`;
+  const row = (when, list) => list.map(w => `<div class="w-row">${binSvg(w.color)}<div><b>${esc(w.name)}</b><span>${when}</span></div></div>`).join('');
+  const body = row('vandaag aan de straat', WASTE.today) + row('morgen aan de straat', WASTE.tomorrow);
+  return `<div class="muted" style="font-weight:600">Afval</div><div class="w-list">${body || `<div class="w-none">Vandaag en morgen niets${WASTE.next ? `<br><span>Volgende: <b style="color:${WASTE.next.color}">${esc(WASTE.next.name)}</b> ${esc(WASTE.next.date || '')}</span>` : ''}</div>`}</div>`;
+};
 
 /* ---------- Energiestroom en zonneprognose ---------- */
 const findMeter = () => Object.values(HY.devices || {}).find(d => d.capabilitiesObj?.['meter_power.imported'] && d.capabilitiesObj?.measure_power);
@@ -1901,6 +2073,33 @@ async function pressButton(t) {
   try { const r = await appPost('/flow/button', { id: t.id }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); toast(`${t.label || 'Knop'}: flow gestart`); }
   catch (e) { toast('Knop werkt niet: ' + e.message, true); }
 }
+
+/* ---------- Onderhoud: tablet meldt wat hij kan, en herlaadt zichzelf bij een nieuwe versie ---------- */
+const tabletId = (() => { let id = LS.get('tabletId'); if (!id) { id = uid() + uid(); LS.set('tabletId', id); } return id; })();
+function reportClient() {
+  if (!APP) return;
+  let bright = false; try { bright = typeof window.fully?.setScreenBrightness === 'function' && fully.getScreenBrightness?.() != null; } catch {}
+  appPost("/client", { id: tabletId, fully: !!window.fully, brightness: bright, tts: !!(window.fully?.textToSpeech || window.speechSynthesis),
+    screen: innerWidth + '×' + innerHeight, name: (() => { try { return window.fully?.getDeviceName?.() || ''; } catch { return ''; } })() }).catch(() => {});
+}
+const UPD = { base: APP ? APP.hash : null, pending: false };
+async function checkUpdate() {
+  try {
+    let h;
+    if (APP) h = (await (await fetch('/version', { cache: 'no-store' })).json()).hash;
+    else { const t = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
+      h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(t)))).slice(0, 6).map(x => x.toString(16).padStart(2, '0')).join(''); }
+    if (!UPD.base) UPD.base = h; else if (h && h !== UPD.base) UPD.pending = true;
+  } catch {}
+  maybeReload();
+}
+function maybeReload() {
+  if (!UPD.pending) return;
+  const idle = Date.now() - NIGHT.idleAt > 5 * 60e3, quiet = !$('#modal') && !$('#bell') && !$('#fmpop') && !state.edit && !DRAG.active;
+  if (quiet && (NIGHT.saver || idle)) { LS.set('reloadedAt', String(Date.now())); location.reload(); }
+}
+setInterval(checkUpdate, 15 * 60e3); setTimeout(checkUpdate, 20e3); setInterval(maybeReload, 60e3);
+setTimeout(reportClient, 3000); setInterval(reportClient, 30 * 60e3);
 
 /* ---------- Flowkaarten van de Homey-app: meldingen, pagina, nachtmodus, praten, knoppen ---------- */
 const FLOW = { messages: [], night: 'auto', seenPopup: new Set() };
@@ -2156,6 +2355,18 @@ function diffEvents(oldD, newD) {
 }
 
 /* ---------- Voorstel-pagina voor het huishouden ---------- */
+async function addChorePage() {
+  const ex = dash.pages.findIndex(p => p.name === 'Huishouden');
+  if (ex >= 0) { dash.page = ex; saveDash(); closeModal(); toast('De pagina Huishouden bestaat al'); return renderHome(); }
+  const devs = Object.values(HY.devices || {}), tiles = [], t = o => tiles.push({ id: uid(), size: '1x1', ...o });
+  devs.filter(d => ['lgwasher', 'homeconnect'].includes(kindOf(d))).forEach(d => t({ type: 'device', deviceId: d.id, size: '2x1' }));
+  devs.filter(d => kindOf(d) === 'vacuum').forEach(d => t({ type: 'device', deviceId: d.id, size: '2x2' }));
+  devs.filter(d => kindOf(d) === 'coffee').forEach(d => t({ type: 'device', deviceId: d.id, size: '1x1', color: 'navy' }));
+  await loadWaste(true); if (WASTE.cal) t({ type: 'waste', size: '1x1' });
+  t({ type: 'timeline', size: '2x1' });
+  dash.pages.push({ name: 'Huishouden', tiles }); dash.page = dash.pages.length - 1; saveDash(); closeModal(); renderHome();
+  toast('Pagina Huishouden gemaakt');
+}
 function addHousePage() {
   const devs = Object.values(HY.devices || {}), tiles = [];
   const t = (o) => tiles.push({ id: uid(), size: '1x1', ...o });
@@ -2307,6 +2518,8 @@ async function tileTap(t) {
       const d = dev(t.deviceId); if (!d) return;
       const kd = !t.cap && kindOf(d);
       if (kd === 'doorbell') return doorbellPopup(d.id, false);
+      if (kd === 'vacuum') return openVacuum(d.id);
+      if (kd === 'coffee') return setCap(d.id, 'onoff', !capv(d, 'onoff'));
       if (kd) return openDetail(t);
       if (d.capabilitiesObj?.onoff && !d.capabilitiesObj?.target_temperature && !t.cap) return setCap(d.id, 'onoff', !capv(d, 'onoff'));
       return;
@@ -2343,6 +2556,8 @@ async function tileAction(b) {
     return zoneSet(null, false, u); }
   if (b.dataset.tact === 'mood') { try { await homey(`/manager/moods/mood/${b.dataset.mood}/set`, { method: 'POST' }); toast('Sfeer geactiveerd'); } catch (e) { toast('Sfeer starten lukt niet: ' + e.message, true); } return; }
   if (b.dataset.tact === 'vac') return setCap(t.deviceId, 'vacuumcleaner_state', b.dataset.v);
+  if (b.dataset.tact === 'vacroom') return vacClean(t.deviceId, [b.dataset.room]);
+  if (b.dataset.tact === 'coffee') return setCap(t.deviceId, 'onoff', !capv(dev(t.deviceId), 'onoff'));
   if (b.dataset.tact === 'arm') return setCap(t.deviceId, 'CMD_SET_ARMING', b.dataset.v);
   if (b.dataset.tact === 'range') { t.range = b.dataset.range; saveDash(); refreshTiles(x => x.id === t.id); return loadChart(t, true); }
 }
@@ -2394,9 +2609,9 @@ function openPicker() {
     <div class="grp">Homey</div><div class="opt-grid">
       ${opt('lights', '💡 Lampen-overzicht', 'Alle ruimtes in één tegel, vegen = dimmen')}${opt('device', '🔌 Apparaat', 'Lamp, stekker, sensor, thermostaat')}${opt('zone', '🏠 Ruimte', 'Lampen van één ruimte, vegen = dimmen')}
       ${opt('mood', '✨ Sfeer', 'Sfeer activeren')}${opt('flow', '⚡ Flow', 'Flow starten')}
-      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}${opt('timeline', '🕘 Tijdlijn', 'Aanbellen, beweging, deuren, alarm, klaar-meldingen')}${opt('gauge', '🎚️ Meter', 'Ronde meter voor een meetwaarde')}${opt('button', '🔘 Knop', 'Start een flow (kaart: knop ingedrukt)')}
+      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}${opt('timeline', '🕘 Tijdlijn', 'Aanbellen, beweging, deuren, alarm, klaar-meldingen')}${opt('gauge', '🎚️ Meter', 'Ronde meter voor een meetwaarde')}${opt('button', '🔘 Knop', 'Start een flow (kaart: knop ingedrukt)')}${opt('waste', '🗑️ Afval', 'Welke container vandaag of morgen')}
       ${opt('energy', '⚡ Energiestroom', 'Zon → huis → net, vandaag')}${opt('solar', '☀️ Zonneprognose', 'Vandaag, morgen, beste moment')}</div>
-    <div class="grp">Snel</div><div class="opt-grid">${opt('housepage', '🏡 Huis-pagina', 'Nieuwe pagina met energie, apparaten, alarm en deurbel')}
+    <div class="grp">Snel</div><div class="opt-grid">${opt('choreopage', '🧺 Huishouden-pagina', 'Wasmachine, vaatwasser, stofzuiger, koffie en afval')}${opt('housepage', '🏡 Huis-pagina', 'Nieuwe pagina met energie, apparaten, alarm en deurbel')}
       ${opt('arrange', '💡 Verlichting indelen', 'Lampen-tegel hier + pagina met een tegel per ruimte')}</div>`);
 }
 function pickList(title, items, back = 'menu') {
@@ -2429,6 +2644,8 @@ async function pick(k) {
   if (k === 'energy') return addTile({ type: 'energy', size: '2x1' });
   if (k === 'solar') return addTile({ type: 'solar' });
   if (k === 'housepage') return addHousePage();
+  if (k === 'choreopage') return addChorePage();
+  if (k === 'waste') { closeModal(); return addTile({ type: 'waste', size: '1x1' }); }
   if (k === 'arrange') return arrangeLights();
   if (k === 'lights') return addTile({ type: 'lights', size: '2x2' });
   if (k === 'device') return pickList('Kies een apparaat', grouped(devs, d => ({ label: d.name, sub: fmtCap(d, mainCap(d)), val: { type: 'device', deviceId: d.id } })));
@@ -3176,7 +3393,8 @@ async function handlePair() {
   toast(o.s.clientId && !LS.get('refresh') ? 'Gekoppeld! Log nog één keer in bij Spotify.' : 'Gekoppeld!');
 }
 
-setInterval(() => { if (state.view === 'home' && !state.edit) refreshTiles(t => t.when && (t.when.kind === 'time' || t.when.kind === 'night' || t.when.kind === 'busy')); }, 30e3);
+setInterval(() => { if (state.view === 'home' && !state.edit) refreshTiles(t => t.when && (t.when.kind === 'time' || t.when.kind === 'night' || t.when.kind === 'busy')
+  || (t.type === 'device' && kindOf(dev(t.deviceId)) === 'coffee') || t.type === 'waste'); if (curPage().tiles.some(t => t.type === 'waste')) loadWaste(); }, 30e3);
 
 /* ---------- Nachtmodus en klokscherm ---------- */
 const NIGHT = { on: null, saver: false, idleAt: Date.now(), bright: null, moved: 0 };

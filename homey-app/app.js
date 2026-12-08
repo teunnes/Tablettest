@@ -104,6 +104,7 @@ class TabletDashboard extends Homey.App {
       if (cmd.do === 'spotifyLogout') this.setSp({ refresh: null, access: null, expires: 0 });
       if (cmd.do === 'resetLayout') { const st = this.store; delete st.dash; this.homey.settings.set('store', st); }
       if (cmd.do === 'update') this.updateHtml();
+      if (cmd.do === 'selftest') this.selfTest().catch(err => this.error('Test:', err.message));
     }
     if (key === 'spotify' || key === 'store' || key === 'command') this.updateStatus();
   }
@@ -190,6 +191,14 @@ class TabletDashboard extends Homey.App {
       }
     }
 
+    if (p === '/version') return this.json(res, 200, { hash: this.htmlHash, version: this.homey.manifest.version });
+    if (p === '/client' && req.method === 'POST') {
+      const info = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+      this.tablets = this.tablets || {};
+      const key = String(info.id || req.socket.remoteAddress).slice(0, 40);
+      this.tablets[key] = { ...info, ip: req.socket.remoteAddress, at: Date.now() };
+      return this.json(res, 200, { ok: true });
+    }
     if (p === '/flow/button' && req.method === 'POST') {
       const { id } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
       const b = this.buttons().find(x => x.id === id); if (!b) return this.json(res, 404, { error: 'Knop onbekend' });
@@ -219,10 +228,13 @@ class TabletDashboard extends Homey.App {
     res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Niet gevonden');
   }
 
+  get htmlHash() { return crypto.createHash('sha1').update(this.html).digest('hex').slice(0, 12); }
+
   page(res) {
     const sp = this.sp;
     const cfg = {
       version: this.homey.manifest.version,
+      hash: this.htmlHash,
       store: this.store,
       spotify: { clientId: sp.clientId || '', linked: !!sp.refresh },
       redirectUri: this.redirectUri(),
@@ -245,6 +257,48 @@ class TabletDashboard extends Homey.App {
     if (r.status === 401) { this.token = await this.homey.api.getOwnerApiToken(); r = await send(); }
     res.writeHead(r.status, { 'Content-Type': r.headers['content-type'] || 'application/json', 'Cache-Control': 'no-store' });
     res.end(r.body);
+  }
+
+  /* ---------- Alles testen (knop in de app-instellingen) ---------- */
+  async selfTest() {
+    const results = [], add = (name, ok, detail) => results.push({ name, ok, detail: detail || '' });
+    const api = async path => {
+      const r = await request(this.localUrl + '/api' + path, { headers: { Authorization: 'Bearer ' + this.token } });
+      if (r.status !== 200) throw new Error('HTTP ' + r.status);
+      return JSON.parse(r.body.toString('utf8') || 'null');
+    };
+    this.homey.settings.set('selftest', { running: true, at: Date.now(), results: [] });
+    add('Webserver', !this.serverErr, this.serverErr || `poort ${this.port}`);
+    let devices = {};
+    try { devices = await api('/manager/devices/device'); add('Homey-apparaten lezen', true, Object.keys(devices).length + ' apparaten'); } catch (e) { add('Homey-apparaten lezen', false, e.message); }
+    add('Live-verbinding', this.live, this.live ? 'wijzigingen komen direct binnen' : (this.rtErr || 'niet verbonden') + ' — dashboard ververst dan elke 4 s');
+    try { const f = await api('/manager/flow/flow'); add('Flows lezen', true, Object.keys(f).length + ' flows (voor de knop- en espresso-tegel)'); } catch (e) { add('Flows lezen', false, e.message); }
+    try { const n = await api('/manager/notifications/notification'); add('Homey-tijdlijn', true, Object.keys(n || {}).length + ' meldingen'); } catch (e) { add('Homey-tijdlijn', false, e.message); }
+    try { const u = Object.values(await api('/manager/users/user') || {}); add('Wie is thuis', true, u.map(x => x.name.split(' ')[0] + (x.present ? ' thuis' : ' weg')).join(', ') || 'geen gebruikers'); } catch (e) { add('Wie is thuis', false, e.message); }
+    try {
+      const t = Object.values(await api('/manager/flowtoken/flowtoken') || {});
+      const cals = [...new Set(t.map(x => (String(x.id || '').match(/ical_calendar_(.+)_today$/) || [])[1]).filter(Boolean))];
+      add('Afvalkalender', cals.some(c => /afval|vuil|container/i.test(c)), cals.length ? 'agenda\'s: ' + cals.join(', ') : 'IcalCalendar-app niet gevonden');
+    } catch (e) { add('Afvalkalender', false, e.message); }
+    const vac = Object.values(devices).find(d => d.capabilitiesObj && d.capabilitiesObj.vacuumcleaner_state);
+    if (vac) {
+      try {
+        const id = `homey:device:${vac.id}:start_multi_room_cleaning_simple`, uri = `homey:device:${vac.id}`;
+        const r = await api(`/manager/flow/flowcardaction/${encodeURIComponent(uri)}/${encodeURIComponent(id)}/autocomplete?name=rooms&query=`);
+        const list = Array.isArray(r) ? r : (r && r.results) || [];
+        add('Stofzuiger-kamers', list.length > 0, list.length ? list.filter(x => /rooms:\d+$/.test(String(x.id))).map(x => String(x.name).replace(/\s*\(.*\)$/, '')).join(', ') : 'geen kamers');
+      } catch (e) { add('Stofzuiger-kamers', false, e.message); }
+    }
+    try { const r = await request(DEFAULT_REDIRECT + 'index.html?t=' + Date.now()); add('Nieuwste dashboard (GitHub)', r.status === 200, r.status === 200 ? (this.htmlSource || '') : 'HTTP ' + r.status); } catch (e) { add('Nieuwste dashboard (GitHub)', false, e.message); }
+    if (this.sp.refresh) { try { await this.spotifyToken(); add('Spotify', true, 'gekoppeld, toegangscode ververst'); } catch (e) { add('Spotify', false, e.message); } }
+    else add('Spotify', !!this.sp.clientId, this.sp.clientId ? 'Client ID staat erin, nog niet ingelogd' : 'nog niet ingesteld');
+    const tabs = Object.values(this.tablets || {}).filter(t => Date.now() - t.at < 24 * 3600e3);
+    if (!tabs.length) add('Tablets', false, 'nog geen dashboard geopend sinds de app startte');
+    for (const t of tabs) {
+      const min = Math.round((Date.now() - t.at) / 60e3);
+      add('Tablet ' + (t.name || t.ip || ''), true, [t.fully ? 'Fully Kiosk' : 'browser', t.screen, t.fully ? (t.brightness ? 'helderheid ✓' : 'helderheid ✗') : '', t.tts ? 'spraak ✓' : 'spraak ✗', t.fully && !t.brightness ? '(zet in Fully: JavaScript-interface aan)' : '', min ? 'gezien ' + min + ' min geleden' : 'nu open'].filter(Boolean).join(' · '));
+    }
+    this.homey.settings.set('selftest', { running: false, at: Date.now(), results });
   }
 
   /* ---------- Flowkaarten: Homey stuurt het dashboard aan ---------- */

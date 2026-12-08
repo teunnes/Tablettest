@@ -48,7 +48,14 @@ De app voegt kaarten toe aan Homey-flows:
 
 Meldingen staan in de app zelf: elke tablet ziet ze, en wegtikken op één tablet haalt ze overal weg.
 
+## Alles testen
+
+In de app-instellingen op je Homey staat de knop **Alles testen**. Die laat per onderdeel zien of het werkt
+(live-verbinding, flows, tijdlijn, wie is thuis, afvalkalender, stofzuiger-kamers, Spotify) en welke tablets
+het dashboard open hebben, met of Fully Kiosk de helderheid en spraak toestaat.
+
 ## Bijwerken
 
 Het dashboard haalt zelf elk uur de nieuwste versie van GitHub op; daarvoor hoef je niets te doen.
+Tablets herladen zichzelf zodra er een nieuwe versie is en niemand het scherm gebruikt (klokscherm, of 5 minuten niet aangeraakt).
 Alleen als de app zelf verandert: `git pull` in de map en opnieuw `homey app install`.
