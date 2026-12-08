@@ -244,6 +244,35 @@
   .bell-card img, .bell-card .nosnap { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 16px; background: #f2f3f5; display: grid; place-items: center; color: #9ca3af; }
   .bell-card .qr { display: flex; flex-wrap: wrap; gap: 8px; } .bell-card .qr button { padding: 10px 14px; border-radius: 12px; background: #f2f3f5; font-weight: 600; }
   .bell-card .grp { margin: 14px 0 8px; }
+  /* Verlichting */
+  .t-lights { padding: 14px 16px; gap: 8px; }
+  .lhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .lhead b { font-size: 18px; }
+  .tb.sm { padding: 7px 12px; border-radius: 10px; background: #f2f3f5; font-weight: 600; font-size: 13px; }
+  .lrows { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; scrollbar-width: none; }
+  .lrow { position: relative; flex: 1 1 26px; min-height: 24px; max-height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 12px;
+    background: #f2f3f5; overflow: hidden; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .lrow .fill { position: absolute; inset: 0 auto 0 0; width: var(--lvl, 0%); background: color-mix(in srgb, var(--glow, #ffd28a) 55%, #fff); transition: width .35s; }
+  .lrow.dragging .fill { transition: none; }
+  .lrow > :not(.fill) { position: relative; }
+  .lrow b { flex: 1; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow .cnt { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .lrow .n { font-size: 12px; color: #7b818a; min-width: 28px; text-align: right; }
+  .lrow:not(.on) .cnt { color: #9ca3af; font-weight: 500; }
+  .lmoods { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lmoods button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; background: #f2f3f5; font-size: 13px; font-weight: 600; }
+  .lmoods svg { width: 16px; height: 16px; color: #8b5cf6; }
+  .tile2.colored .lrow { background: rgba(255,255,255,.16); } .tile2.colored .lrow .fill { background: rgba(255,255,255,.35); }
+  .tile2.colored .lmoods button, .tile2.colored .tb.sm { background: rgba(255,255,255,.18); color: #fff; }
+  .t-zone .zfill { position: absolute; left: 0; right: 0; bottom: 0; height: var(--lvl, 0%); background: color-mix(in srgb, var(--glow, #ffd28a) 30%, transparent); transition: height .35s; pointer-events: none; }
+  .t-zone.dragging .zfill { transition: none; }
+  .t-zone > :not(.zfill):not(.corner):not(.switch) { position: relative; }
+  .tile2.colored.t-zone .zfill { background: rgba(255,255,255,.14); }
+  @media (min-width: 901px) { .t-zone { touch-action: none; } }
+  .dimbadge { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(21,23,26,.85); color: #fff; padding: 6px 12px; border-radius: 10px; font-weight: 700; font-size: 18px; z-index: 3; pointer-events: none; }
+  .lrow .dimbadge { font-size: 14px; padding: 3px 10px; left: auto; right: 60px; transform: translateY(-50%); }
+  .light.member { background: #fff; padding: 8px 10px; margin-top: 6px; }
+  details.members { margin-top: 8px; } details.members summary { cursor: pointer; font-size: 13px; color: #6b7280; font-weight: 600; padding: 4px 0; }
   /* Lampgloed, live-indicator, getal-animatie */
   .tile2.lit { background: linear-gradient(150deg, color-mix(in srgb, var(--glow) 38%, #fff) 0%, #fff 75%); transition: background .4s; }
   .tile2.lit .corner { color: color-mix(in srgb, var(--glow) 80%, #000); filter: drop-shadow(0 0 8px var(--glow)); }
@@ -826,6 +855,7 @@ function tileDeps(t) {
   if (t.type === 'energy') return [(dev(t.meterId) || findMeter())?.id, (dev(t.solarId) || findSolar())?.id].filter(Boolean);
   if (t.type === 'solar') return [(dev(t.solarId) || findSolar())?.id].filter(Boolean);
   if (t.type === 'zone' && HY.zones) return zoneLights(t.zoneId).map(d => d.id);
+  if (t.type === 'lights') return Object.values(HY.devices || {}).filter(d => d.class === 'light' || d.virtualClass === 'light').map(d => d.id);
   return [];
 }
 
@@ -874,16 +904,18 @@ function renderSheet(open) {
   if (state.sheetDrag) return;          // niet verversen tijdens het schuiven
   let html;
   if (s.kind === 'zone') {
-    const z = HY.zones[s.id], lights = zoneLights(s.id), on = lights.filter(d => capv(d, 'onoff')).length;
-    html = `${sheetHead(esc(z?.name || 'Zone'))}<p class="muted" style="margin:-6px 0 12px">${on} van ${lights.length} lampen aan</p>
+    const z = HY.zones[s.id], { units, inGroup } = zoneUnits(s.id), on = units.filter(d => capv(d, 'onoff')).length;
+    const row = (d, member) => { const lon = !!capv(d, 'onoff'), col = lightColor(d), mem = isGroup(d) ? groupMembers(d) : [];
+      return `<div class="light ${lon ? 'on' : ''} ${member ? 'member' : ''}" style="${col ? '--glow:' + col : ''}">
+        <div class="lh"><span class="bulb">${I.bulb}</span><div style="min-width:0"><b>${esc(d.name.trim())}</b>
+        <div class="muted">${isGroup(d) ? `Groep · ${mem.length} lampen` : esc(HY.zones[d.zone]?.name || '')}</div></div>
+        <button class="switch ${lon ? 'on' : ''}" data-did="${d.id}" data-toggle aria-label="${esc(d.name)} ${lon ? 'uit' : 'aan'}zetten"></button></div>
+        ${member ? '' : lightControls(d, true)}
+        ${mem.length ? `<details class="members"><summary>Losse lampen (${mem.length})</summary>${mem.map(m => row(m, true)).join('')}</details>` : ''}</div>`; };
+    html = `${sheetHead(esc(z?.name || 'Zone'))}<p class="muted" style="margin:-6px 0 12px">${on} van ${units.length} aan</p>
       <div style="display:flex;gap:10px;margin-bottom:14px"><button class="btn" data-zone-all="1" data-zid="${s.id}">Alles aan</button>
       <button class="btn ghost" data-zone-all="0" data-zid="${s.id}">Alles uit</button></div>
-      <div class="lights">${lights.map(d => { const lon = !!capv(d, 'onoff'), col = lightColor(d);
-        return `<div class="light ${lon ? 'on' : ''}" style="${col ? '--glow:' + col : ''}">
-          <div class="lh"><span class="bulb">${I.bulb}</span><div style="min-width:0"><b>${esc(d.name.trim())}</b>
-          <div class="muted">${esc(HY.zones[d.zone]?.name || '')}</div></div>
-          <button class="switch ${lon ? 'on' : ''}" data-did="${d.id}" data-toggle aria-label="${esc(d.name)} ${lon ? 'uit' : 'aan'}zetten"></button></div>
-          ${lightControls(d, true)}</div>`; }).join('') || '<p class="muted">Geen lampen in deze zone.</p>'}</div>`;
+      <div class="lights">${units.map(d => row(d, false)).join('') || '<p class="muted">Geen lampen in deze zone.</p>'}</div>`;
   } else {
     const d = dev(s.id); if (!d) return closeModal();
     const c = d.capabilitiesObj || {}, isLight = d.class === 'light' || d.virtualClass === 'light';
@@ -911,8 +943,9 @@ function renderSheet(open) {
       if (!ch) loadSheetChart(d.id, gc); }
     html = `${sheetHead(esc(d.name.trim()))}<p class="muted" style="margin:-6px 0 12px">${esc(HY.zones?.[d.zone]?.name || '')}</p>${body}`;
   }
-  const keepScroll = $('#modal .sheet')?.scrollTop;
+  const keepScroll = $('#modal .sheet')?.scrollTop, openDet = [...document.querySelectorAll('#modal details[open]')].map(x => x.parentElement.querySelector('[data-did]')?.dataset.did);
   openModal(html);
+  openDet.forEach(id => document.querySelector(`#modal [data-did="${id}"]`)?.closest('.light')?.querySelector('details')?.setAttribute('open', ''));
   $('#modal .sheet').classList.add('detail');
   if (keepScroll) $('#modal .sheet').scrollTop = keepScroll;
 }
@@ -947,8 +980,8 @@ async function sheetAction(b) {
     if (!capv(d, 'onoff')) setCap(id, 'onoff', true); return; }
   if (b.dataset.zoneAll != null) return zoneSet(b.dataset.zid, b.dataset.zoneAll === '1');
 }
-async function zoneSet(zoneId, target) {
-  const lights = zoneLights(zoneId); if (!lights.length) return;
+async function zoneSet(zoneId, target, only) {
+  const lights = only || zoneUnits(zoneId).units; if (!lights.length) return;
   lights.forEach(d => applyCap(d.id, 'onoff', target));
   const res = await Promise.allSettled(lights.map(d => homey(`/manager/devices/device/${d.id}/capability/onoff`, { method: 'PUT', body: { value: target } })));
   const bad = res.filter(r => r.status === 'rejected').length;
@@ -960,9 +993,10 @@ let lp = null;
 document.addEventListener('pointerdown', e => {
   const el = e.target.closest('.tile2[data-tid]');
   if (!el || state.edit || state.view !== 'home' || e.target.closest('button')) return;
-  const t = findTile(el.dataset.tid); if (!t || !['device', 'zone', 'chart', 'energy', 'solar'].includes(t.type)) return;
+  const t = findTile(el.dataset.tid); if (!t || !['device', 'zone', 'chart', 'energy', 'solar', 'lights'].includes(t.type)) return;
+  const lrow = e.target.closest('.lrow'); if (t.type === 'lights' && !lrow) return;
   lp = { x: e.clientX, y: e.clientY, fired: false };
-  lp.timer = setTimeout(() => { lp.fired = true; navigator.vibrate?.(12); openDetail(t.type === 'energy' ? { type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id } : t.type === 'solar' ? { type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id } : t); }, 450);
+  lp.timer = setTimeout(() => { lp.fired = true; navigator.vibrate?.(12); if (lrow) return openDetail({ type: 'zone', zoneId: lrow.dataset.room }); openDetail(t.type === 'energy' ? { type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id } : t.type === 'solar' ? { type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id } : t); }, 450);
 });
 document.addEventListener('pointermove', e => { if (lp && !lp.fired && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 12) { clearTimeout(lp.timer); lp = null; } });
 ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { if (lp) clearTimeout(lp.timer); }));
@@ -1118,12 +1152,13 @@ const TILE = {
   },
   zone: (t, el) => {
     if (!HY.devices || !HY.zones) return needHomey();
-    const lights = zoneLights(t.zoneId), on = lights.filter(d => capv(d, 'onoff')).length;
-    setGlow(el, t, lights.map(lightColor).find(Boolean));
+    const { units } = zoneUnits(t.zoneId), on = units.filter(d => capv(d, 'onoff')).length, lvl = avgDim(units);
+    setGlow(el, t, units.map(lightColor).find(Boolean));
+    el.style.setProperty('--lvl', (on ? Math.max(4, lvl) : 0) + '%');
     const name = t.label || HY.zones[t.zoneId]?.name || 'Zone';
-    return `<div class="corner">${I.bulb}</div><div class="big">${on ? (on === lights.length ? 'Aan' : `${on}/${lights.length}`) : 'Uit'}</div>
+    return `<span class="zfill"></span><div class="corner">${I.bulb}</div><div class="big">${on ? lvl + '%' : 'Uit'}</div>
       <div class="name">${esc(name)}</div>
-      <div class="sub2">${lights.length ? (on ? `${on} van ${lights.length} lampen aan` : `Alle ${lights.length} lampen uit`) : 'Geen lampen gevonden'}</div>
+      <div class="sub2">${units.length ? (on ? (on === units.length ? (units.length === 1 ? 'Aan' : `Alle ${units.length} aan`) : `${on} van ${units.length} aan`) : (units.length === 1 ? '1 lamp' : `${units.length} lampen`)) : 'Geen lampen gevonden'}</div>
       <span class="switch ${on ? 'on' : ''}"></span>`;
   },
   mood: (t) => `<div class="corner">${I.sparkle}</div><div class="name">${esc(t.label || HY.moods?.[t.moodId]?.name || 'Sfeer')}</div><div class="sub2">Activeren</div>`,
@@ -1445,6 +1480,133 @@ function addHousePage() {
   dash.pages.push({ name: 'Huis', tiles }); dash.page = dash.pages.length - 1; saveDash(); closeModal(); renderHome();
 }
 
+/* =========================================================================
+   VERLICHTING: groepen, ruimtes, Lampen-tegel en dimmen door te vegen
+   ========================================================================= */
+const isGroup = d => /virtualdrivergroup|:group\b/i.test(d?.driverId || d?.driverUri || '');
+const stem = n => n.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim().replace(/(jes|je|en|s)$/, '');
+/* Leden van een groep: eerst wat Homey zelf meegeeft, anders afleiden uit de naam
+   ("Spotjes" = lampen met "spot" in de naam in dezelfde ruimte). */
+function groupMembers(g) {
+  const all = Object.values(HY.devices || {});
+  const ids = g.settings?.devices || g.data?.devices || g.group?.devices || g.devices;
+  if (Array.isArray(ids) && ids.length) return all.filter(d => ids.includes(d.id) || ids.some(x => x?.id === d.id));
+  const st = stem(g.name); if (st.length < 3) return [];
+  return all.filter(d => d.id !== g.id && !isGroup(d) && d.zone === g.zone && d.capabilitiesObj?.onoff && (d.class === 'light' || d.virtualClass === 'light') && d.name.toLowerCase().includes(st));
+}
+/* Wat je in een ruimte bedient: groepen + lampen die niet in een groep zitten */
+function zoneUnits(zoneId) {
+  const lights = zoneLights(zoneId), groups = lights.filter(isGroup), inGroup = new Set();
+  groups.forEach(g => groupMembers(g).forEach(m => inGroup.add(m.id)));
+  return { units: lights.filter(d => !inGroup.has(d.id)), groups, all: lights, inGroup };
+}
+const avgDim = units => { const on = units.filter(d => capv(d, 'onoff')); if (!on.length) return 0;
+  const dimmable = on.filter(d => d.capabilitiesObj.dim), list = dimmable.length ? dimmable : on;
+  return Math.max(1, Math.round(list.reduce((s, d) => s + (d.capabilitiesObj.dim ? capv(d, 'dim') : 1), 0) / list.length * 100)); };
+/* Ruimtes = zones die zelf lampen bevatten, in de volgorde van de zone-boom */
+function lightRooms() {
+  const zs = Object.values(HY.zones || {});
+  const floorRank = z => { const n = z.name.toLowerCase(); if (!zs.some(x => x.parent === z.id)) return 99;   // buiten/losse zones achteraan
+    if (/kelder|souterrain/.test(n)) return 0; if (/begane|beneden/.test(n)) return 1;
+    const w = ['eerste', 'tweede', 'derde', 'vierde', 'zolder'].findIndex(x => n.includes(x)); return w >= 0 ? 2 + w : 50; };
+  const lampCount = z => roomUnits(z.id).length;
+  const kids = id => zs.filter(z => z.parent === id).sort((a, b) => floorRank(a) - floorRank(b) || lampCount(b) - lampCount(a) || a.name.localeCompare(b.name));
+  const order = [], walk = (id, depth) => kids(id).forEach(z => { order.push({ z, depth }); walk(z.id, depth + 1); });
+  const root = zs.find(z => !z.parent); if (root) { order.push({ z: root, depth: 0 }); walk(root.id, 1); }
+  const direct = id => Object.values(HY.devices || {}).some(d => d.zone === id && (d.class === 'light' || d.virtualClass === 'light') && d.capabilitiesObj?.onoff);
+  const rooms = order.filter(o => direct(o.z.id)).map(o => o.z);
+  const count = {}; rooms.forEach(z => count[z.name] = (count[z.name] || 0) + 1);
+  const floorTag = z => { const p = HY.zones[z.parent]?.name || ''; return /begane/i.test(p) ? 'BG' : (p.match(/^(\w+)e verdieping/i) ? ({ eerste: '1e', tweede: '2e', derde: '3e', vierde: '4e' })[p.split(' ')[0].toLowerCase()] || p : p); };
+  return rooms.map(z => ({ id: z.id, name: count[z.name] > 1 ? `${z.name} ${floorTag(z)}` : z.name }));
+}
+/* Alleen de ruimte zelf (niet de sub-zones) voor ruimte-rijen */
+const roomLights = zoneId => Object.values(HY.devices || {}).filter(d => d.zone === zoneId && (d.class === 'light' || d.virtualClass === 'light') && d.capabilitiesObj?.onoff);
+function roomUnits(zoneId) {
+  const lights = roomLights(zoneId), inGroup = new Set();
+  lights.filter(isGroup).forEach(g => groupMembers(g).forEach(m => inGroup.add(m.id)));
+  return lights.filter(d => !inGroup.has(d.id));
+}
+async function setUnits(units, { on, dim }) {
+  const jobs = [];
+  for (const d of units) {
+    if (dim != null && d.capabilitiesObj.dim) { if (dim > 0) { applyCap(d.id, 'onoff', true); jobs.push(setCap(d.id, 'dim', dim / 100)); } else jobs.push(setCap(d.id, 'onoff', false)); }
+    else if (on != null || dim != null) { const v = on ?? dim > 0; jobs.push(setCap(d.id, 'onoff', v)); }
+  }
+  await Promise.allSettled(jobs);
+}
+
+/* Lampen-tegel: alle ruimtes onder elkaar */
+TILE.lights = (t, el) => {
+  if (!HY.devices || !HY.zones) return needHomey();
+  const rooms = (t.rooms?.length ? t.rooms.map(id => lightRooms().find(r => r.id === id)).filter(Boolean) : lightRooms());
+  let totalOn = 0;
+  const rows = rooms.map(r => {
+    const u = roomUnits(r.id), on = u.filter(d => capv(d, 'onoff')).length; totalOn += on;
+    const col = u.map(lightColor).find(Boolean), lvl = avgDim(u);
+    return `<div class="lrow ${on ? 'on' : ''}" data-room="${r.id}" data-tid="${t.id}" style="${col ? '--glow:' + col + ';' : ''}--lvl:${on ? Math.max(6, lvl) : 0}%" role="button" tabindex="0" aria-label="${esc(r.name)}: ${on ? lvl + '%' : 'uit'}">
+      <span class="fill"></span><b>${esc(r.name)}</b><span class="cnt">${on ? lvl + '%' : 'uit'}</span><span class="n">${on}/${u.length}</span></div>`;
+  }).join('');
+  const moods = Object.values(HY.moods || {}).slice(0, 4);
+  return `<div class="lhead"><div><b>${esc(t.label || 'Lampen')}</b><span class="muted"> · ${totalOn ? totalOn + ' aan' : 'alles uit'}</span></div>
+      ${totalOn ? `<button class="tb sm" data-tact="allout" data-tid="${t.id}">Alles uit</button>` : ''}</div>
+    <div class="lrows">${rows}</div>
+    ${moods.length && t.size !== '2x1' ? `<div class="lmoods">${moods.map(m => `<button data-tact="mood" data-mood="${m.id}" data-tid="${t.id}">${I.sparkle}${esc(m.name)}</button>`).join('')}</div>` : ''}`;
+};
+HOMEY_TYPES.push('lights');
+
+/* Vegen om te dimmen: horizontaal over een rij in de Lampen-tegel, verticaal over een ruimte-tegel */
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  if (state.edit || state.view !== 'home' || e.target.closest('button')) return;
+  const row = e.target.closest('.lrow'), tile = !row && e.target.closest('.tile2.t-zone');
+  if (!row && !tile) return;
+  const el = row || tile, r = el.getBoundingClientRect();
+  const t = findTile(el.dataset.tid), zoneId = row ? row.dataset.room : t?.zoneId; if (!zoneId) return;
+  const units = row ? roomUnits(zoneId) : zoneUnits(zoneId).units;
+  drag = { el, row: !!row, x: e.clientX, y: e.clientY, r, zoneId, units, start: avgDim(units), active: false, id: e.pointerId };
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.active) {
+    const along = drag.row ? Math.abs(dx) : Math.abs(dy), across = drag.row ? Math.abs(dy) : Math.abs(dx);
+    if (along < 12 || along < across * 1.3) { if (across > 14) drag = null; return; }
+    drag.active = true; if (lp) { clearTimeout(lp.timer); lp = null; } swipeX = null;
+    drag.el.classList.add('dragging');
+  }
+  const v = drag.row ? Math.round((e.clientX - drag.r.left) / drag.r.width * 100) : Math.round(drag.start - dy / (drag.r.height * 0.8) * 100);
+  drag.val = Math.max(0, Math.min(100, v));
+  drag.el.style.setProperty('--lvl', drag.val + '%');
+  let badge = drag.el.querySelector('.dimbadge'); if (!badge) { badge = document.createElement('span'); badge.className = 'dimbadge'; drag.el.appendChild(badge); }
+  badge.textContent = drag.val ? drag.val + '%' : 'uit';
+  clearTimeout(drag.timer); const d = drag; drag.timer = setTimeout(() => setUnits(d.units, { dim: d.val }), 300);
+});
+['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, e => {
+  if (!drag) return; const d = drag; drag = null;
+  if (!d.active) return;
+  clearTimeout(d.timer); d.el.classList.remove('dragging'); d.el.querySelector('.dimbadge')?.remove();
+  if (d.val != null) setUnits(d.units, { dim: d.val });
+  suppressClick = true; setTimeout(() => { suppressClick = false; }, 50);
+}));
+let suppressClick = false;
+document.addEventListener('click', e => { if (suppressClick) { e.stopImmediatePropagation(); e.preventDefault(); suppressClick = false; } }, true);
+
+/* Snelle actie: verlichting opnieuw indelen */
+function arrangeLights() {
+  const pg = curPage(), rooms = lightRooms();
+  if (!rooms.length) return toast('Geen lampen gevonden', true);
+  const floors = new Set(Object.values(HY.zones).filter(z => !HY.zones[z.parent]?.parent).map(z => z.id));
+  const idx = pg.tiles.findIndex(t => t.type === 'zone' && floors.has(t.zoneId));
+  const lamp = { id: uid(), type: 'lights', size: '2x2' };
+  if (idx >= 0) { pg.tiles = pg.tiles.filter(t => !(t.type === 'zone' && floors.has(t.zoneId)) && t.type !== 'mood'); pg.tiles.splice(idx, 0, lamp); }
+  else pg.tiles.push(lamp);
+  if (!dash.pages.some(p => p.name === 'Lampen')) {
+    const glowCols = ['white'];
+    dash.pages.push({ name: 'Lampen', tiles: rooms.map(r => ({ id: uid(), type: 'zone', zoneId: r.id, size: roomUnits(r.id).length >= 3 ? '2x1' : '1x1', label: r.name, color: glowCols[0] })) });
+  }
+  saveDash(); closeModal(); renderHome(); toast('Verlichting ingedeeld: Lampen-tegel op deze pagina + pagina "Lampen"');
+}
+
 /* ---------- Tik op een tegel ---------- */
 async function tileTap(t) {
   switch (t.type) {
@@ -1462,8 +1624,8 @@ async function tileTap(t) {
     case 'energy': return openDetail({ type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id });
     case 'solar': return openDetail({ type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id });
     case 'zone': {
-      const lights = zoneLights(t.zoneId); if (!lights.length) return;
-      return zoneSet(t.zoneId, !lights.some(d => capv(d, 'onoff')));
+      const u = zoneUnits(t.zoneId).units; if (!u.length) return;
+      return zoneSet(t.zoneId, !u.some(d => capv(d, 'onoff')));
     }
     case 'mood':
       try { await homey(`/manager/moods/mood/${t.moodId}/set`, { method: 'POST' }); toast('Sfeer geactiveerd'); setTimeout(homeyPoll, 800); }
@@ -1483,6 +1645,9 @@ async function tileAction(b) {
     const o = d.capabilitiesObj.target_temperature, v = Math.min(o.max ?? 35, Math.max(o.min ?? 4, Math.round((cur + Number(b.dataset.delta)) * 2) / 2));
     return setCap(d.id, 'target_temperature', v);
   }
+  if (b.dataset.tact === 'allout') { const u = Object.values(HY.devices).filter(d => (d.class === 'light' || d.virtualClass === 'light') && capv(d, 'onoff'));
+    return zoneSet(null, false, u); }
+  if (b.dataset.tact === 'mood') { try { await homey(`/manager/moods/mood/${b.dataset.mood}/set`, { method: 'POST' }); toast('Sfeer geactiveerd'); } catch (e) { toast('Sfeer starten lukt niet: ' + e.message, true); } return; }
   if (b.dataset.tact === 'vac') return setCap(t.deviceId, 'vacuumcleaner_state', b.dataset.v);
   if (b.dataset.tact === 'arm') return setCap(t.deviceId, 'CMD_SET_ARMING', b.dataset.v);
   if (b.dataset.tact === 'range') { t.range = b.dataset.range; saveDash(); refreshTiles(x => x.id === t.id); return loadChart(t, true); }
@@ -1529,11 +1694,12 @@ function openPicker() {
     <div class="grp">Spotify</div><div class="opt-grid">
       ${opt('spotify', '🎵 Speler', 'Wat speelt er + bediening')}${opt('speaker', '🔊 Speaker', 'Volume en wisselen')}${opt('playlist', '📀 Playlist', 'Eén tik = afspelen')}</div>
     <div class="grp">Homey</div><div class="opt-grid">
-      ${opt('device', '💡 Apparaat', 'Lamp, stekker, sensor, thermostaat')}${opt('zone', '🏠 Zone-lampen', 'Alle lampen in een ruimte')}
+      ${opt('lights', '💡 Lampen-overzicht', 'Alle ruimtes in één tegel, vegen = dimmen')}${opt('device', '🔌 Apparaat', 'Lamp, stekker, sensor, thermostaat')}${opt('zone', '🏠 Ruimte', 'Lampen van één ruimte, vegen = dimmen')}
       ${opt('mood', '✨ Sfeer', 'Sfeer activeren')}${opt('flow', '⚡ Flow', 'Flow starten')}
       ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}
       ${opt('energy', '⚡ Energiestroom', 'Zon → huis → net, vandaag')}${opt('solar', '☀️ Zonneprognose', 'Vandaag, morgen, beste moment')}</div>
-    <div class="grp">Snel</div><div class="opt-grid">${opt('housepage', '🏡 Huis-pagina', 'Nieuwe pagina met energie, apparaten, alarm en deurbel')}</div>`);
+    <div class="grp">Snel</div><div class="opt-grid">${opt('housepage', '🏡 Huis-pagina', 'Nieuwe pagina met energie, apparaten, alarm en deurbel')}
+      ${opt('arrange', '💡 Verlichting indelen', 'Lampen-tegel hier + pagina met een tegel per ruimte')}</div>`);
 }
 function pickList(title, items, back = 'menu') {
   openModal(`${sheetHead(title, back)}<input id="pf" type="search" placeholder="Zoeken…" aria-label="Zoeken">
@@ -1560,8 +1726,10 @@ async function pick(k) {
   if (k === 'energy') return addTile({ type: 'energy', size: '2x1' });
   if (k === 'solar') return addTile({ type: 'solar' });
   if (k === 'housepage') return addHousePage();
+  if (k === 'arrange') return arrangeLights();
+  if (k === 'lights') return addTile({ type: 'lights', size: '2x2' });
   if (k === 'device') return pickList('Kies een apparaat', grouped(devs, d => ({ label: d.name, sub: fmtCap(d, mainCap(d)), val: { type: 'device', deviceId: d.id } })));
-  if (k === 'zone') return pickList('Kies een zone', Object.values(HY.zones).map(z => ({ label: z.name, sub: `${zoneLights(z.id).length} lampen`, val: { type: 'zone', zoneId: z.id } })));
+  if (k === 'zone') return pickList('Kies een ruimte of verdieping', Object.values(HY.zones).filter(z => zoneLights(z.id).length).map(z => ({ label: z.name, sub: `${HY.zones[z.parent]?.name ? HY.zones[z.parent].name + ' · ' : ''}${zoneUnits(z.id).units.length} lampen`, val: { type: 'zone', zoneId: z.id } })));
   if (k === 'mood') { const ms = Object.values(HY.moods || {});
     return pickList('Kies een sfeer', ms.length ? ms.map(m => ({ label: m.name, sub: zname(m.zone), val: { type: 'mood', moodId: m.id } })) : [{ grp: 'Geen sferen gevonden (of geen toegang via de API-sleutel)' }]); }
   if (k === 'flow') return pickList('Kies een flow', (HY.flows || []).sort((a, b) => a.name.localeCompare(b.name)).map(f => ({ label: f.name, sub: f.adv ? 'Advanced flow' : 'Flow', val: { type: 'flow', flowId: f.id, adv: f.adv } })));
@@ -1956,6 +2124,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) {
     // Tik op de widget of mini-speler (buiten de knoppen) = open de volledige speler.
+    const lr = e.target.closest('.lrow');
+    if (lr && !state.edit) { const u = roomUnits(lr.dataset.room); return zoneSet(lr.dataset.room, !u.some(d => capv(d, 'onoff')), u); }
     const tl = e.target.closest('[data-tid]');
     if (tl && !state.edit && state.view === 'home') { const t = findTile(tl.dataset.tid); if (t) tileTap(t); }
     else if (e.target.closest('#mini')) go('player');
