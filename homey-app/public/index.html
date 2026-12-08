@@ -482,6 +482,32 @@
   .t-weather .wx-days { display: flex; gap: 6px; margin-top: auto; }
   .t-weather .wx-day { flex: 1; background: rgba(127,127,127,.1); border-radius: 10px; padding: 6px 2px; text-align: center; font-size: 12px; }
   .t-weather .wx-day b { display: block; font-size: 16px; }
+  .sheet.wxsheet { width: min(1040px, 100%); max-height: 92vh; }
+  .wx-now { display: grid; grid-template-columns: auto auto 1fr; gap: 18px; align-items: center; margin-bottom: 8px; }
+  .wx-big { font-size: 64px; line-height: 1; } .wx-t { font-size: 60px; font-weight: 300; line-height: 1; } .wx-dsc { color: #5b616a; font-weight: 600; margin-top: 4px; }
+  .wx-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .wx-facts > div { background: #f3f4f6; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .wx-facts span { font-size: 12px; color: #6b717a; } .wx-facts b { font-size: 16px; white-space: nowrap; } .wx-facts small { color: #6b717a; font-size: 12px; }
+  .arr { display: inline-block; font-weight: 800; color: #2f6fe4; }
+  .wx-rain { background: #eef4ff; border-radius: 16px; padding: 12px 14px; margin: 12px 0 4px; }
+  .wx-rt { font-weight: 700; margin-bottom: 8px; }
+  .wx-rbars { display: flex; gap: 6px; height: 70px; }
+  .wx-rbars .rb { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; }
+  .wx-rbars .rb i { display: block; background: #3b82f6; border-radius: 4px 4px 2px 2px; }
+  .wx-rbars .rb span { font-size: 11px; color: #6b717a; text-align: center; }
+  .wx-hours { width: 100%; height: 170px; display: block; }
+  .wx-hours .tl { fill: none; stroke: #f59e0b; stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .wx-hours .pp { fill: #bfdbfe; } .wx-hours text { text-anchor: middle; font-size: 14px; fill: #15171a; }
+  .wx-hours .tv { font-weight: 700; } .wx-hours .ic { font-size: 18px; } .wx-hours .hr { fill: #6b717a; font-size: 12px; }
+  .wx-week { display: flex; flex-direction: column; }
+  .wx-d { display: grid; grid-template-columns: 90px 36px 1fr 40px minmax(80px, 2fr) 40px 90px; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eef0f2; }
+  .wx-d .di { font-size: 24px; } .wx-d .dr { color: #2563eb; font-size: 13px; } .wx-d .dlo { color: #6b717a; text-align: right; } .wx-d .dhi { font-weight: 700; }
+  .wx-d .dbar { position: relative; height: 6px; border-radius: 3px; background: #eef0f2; } .wx-d .dbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #60a5fa, #f59e0b); }
+  .wx-d .dw { font-size: 13px; color: #5b616a; white-space: nowrap; }
+  .wx-radar { border-radius: 16px; overflow: hidden; background: #e5e7eb; display: flex; justify-content: center; }
+  .wx-radar img { width: 100%; max-width: 520px; height: auto; display: block; }
+  @media (max-width: 700px) { .wx-now { grid-template-columns: auto 1fr; } .wx-facts { grid-column: 1 / -1; grid-template-columns: 1fr; }
+    .wx-d { grid-template-columns: 72px 30px 1fr 34px 34px; } .wx-d .dbar, .wx-d .dw { display: none; } }
 
   .vol-row { display: flex; align-items: center; gap: 8px; margin-top: auto; }
   .vol-row button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: rgba(127,127,127,.12); flex: none; }
@@ -1139,7 +1165,7 @@ function openDetail(t) {
   else return;
   renderSheet(true);
 }
-const sheetDeps = () => !state.sheet ? [] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
+const sheetDeps = () => !state.sheet || state.sheet.kind === 'weather' ? [] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
 function pct(v) { return Math.round((v ?? 0) * 100); }
 function lightControls(d, compact) {
   const c = d.capabilitiesObj, on = !!c.onoff?.value;
@@ -1291,7 +1317,7 @@ const numericCaps = d => Object.entries(d?.capabilitiesObj || {}).filter(([, o])
 const CLASS_ICON = { light: 'bulb', socket: 'plug', thermostat: 'thermo', sensor: 'bolt', coffeemachine: 'cup', fan: 'fan', speaker: 'speaker', tv: 'tv' };
 
 /* ---------- Tegels tekenen ---------- */
-const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar', 'gauge'].includes(t.type);
+const clickable = t => ['spotify', 'speaker', 'device', 'zone', 'mood', 'flow', 'playlist', 'energy', 'solar', 'gauge', 'weather'].includes(t.type);
 /* Grootte 'BxH': 1–4 tegels breed, 1–4 hoog */
 const tileSize = t => { const m = String(t.size || '1x1').match(/^(\d)x(\d)$/); return m ? [Math.min(4, Math.max(1, +m[1])), Math.min(4, Math.max(1, +m[2]))] : [1, 1]; };
 function tileClass(t) {
@@ -2146,6 +2172,7 @@ async function tileTap(t) {
       return;
     }
     case 'gauge': return t.deviceId && openDetail({ type: 'device', deviceId: t.deviceId });
+    case 'weather': return openWeather();
     case 'energy': return openDetail({ type: 'device', deviceId: (dev(t.meterId) || findMeter())?.id });
     case 'solar': return openDetail({ type: 'device', deviceId: (dev(t.solarId) || findSolar())?.id });
     case 'zone': {
@@ -2467,7 +2494,93 @@ async function loadWeather(force = false) {
   } catch { weather.data = null; weather.at = Date.now(); }
   renderWeather();
 }
-function renderWeather() { refreshTiles(t => t.type === 'weather'); renderBadges(); }
+function renderWeather() { refreshTiles(t => t.type === 'weather'); renderBadges(); if (state.sheet?.kind === 'weather') renderWeatherSheet(); }
+
+/* ---------- Weervenster: tik op de weer-tegel ---------- */
+const wxFull = { data: null, at: 0, err: null };
+const DIRS = ['N', 'NO', 'O', 'ZO', 'Z', 'ZW', 'W', 'NW'];
+const bft = kmh => [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118].findIndex(x => kmh < x) === -1 ? 12 : [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118].findIndex(x => kmh < x);
+const hhmm = iso => iso ? iso.slice(11, 16) : '–';
+async function loadWeatherFull(force) {
+  if (!force && wxFull.data && Date.now() - wxFull.at < 10 * 60e3) return;
+  const pl = place();
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(pl.lat)}&longitude=${encodeURIComponent(pl.lon)}`
+      + '&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index'
+      + '&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day'
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,uv_index_max'
+      + '&minutely_15=precipitation&forecast_minutely_15=9&timezone=auto&forecast_days=7');
+    if (!r.ok) throw new Error('Weerdienst antwoordt niet (' + r.status + ')');
+    wxFull.data = await r.json(); wxFull.err = null;
+  } catch (e) { wxFull.err = e.message || 'Geen verbinding'; }
+  wxFull.at = Date.now();
+  if (state.sheet?.kind === 'weather') renderWeatherSheet();
+}
+function openWeather() { state.sheet = { kind: 'weather' }; renderWeatherSheet(true); loadWeatherFull(); }
+function rainText(m) {
+  // m: [{t, mm}] per kwartier, de komende ~2 uur
+  if (!m.length) return '';
+  const wet = x => x.mm >= 0.1, first = m.findIndex(wet);
+  if (first === -1) return 'Droog, de komende 2 uur';
+  if (first === 0) { const dry = m.findIndex(x => !wet(x)); return dry === -1 ? 'Regen, de komende 2 uur' : `Regen tot ongeveer ${hhmm(m[dry].t)}`; }
+  const max = Math.max(...m.map(x => x.mm)) * 4;           // mm per kwartier → mm/u
+  return `Droog tot ${hhmm(m[first].t)}, daarna ${max < 1 ? 'lichte regen' : max < 4 ? 'regen' : 'zware regen'}`;
+}
+function renderWeatherSheet(open) {
+  const s = state.sheet; if (!s || s.kind !== 'weather') return;
+  if (!open && !$('#modal')) { state.sheet = null; return; }
+  const d = wxFull.data, pl = place(), head = sheetHead(`Weer in ${esc(pl.name)}`);
+  let body;
+  if (!d) body = `<p class="muted">${wxFull.err ? esc(wxFull.err) : 'Weer laden…'}</p>`;
+  else {
+    const c = d.current, [icon, desc] = WX(c.weather_code), now = new Date();
+    // komende 24 uur
+    const h = d.hourly, start = Math.max(0, h.time.findIndex(t => new Date(t) > new Date(now - 3600e3)));
+    const hrs = h.time.slice(start, start + 24).map((t, i) => ({ t, temp: h.temperature_2m[start + i], pp: h.precipitation_probability?.[start + i] ?? 0,
+      mm: h.precipitation?.[start + i] ?? 0, code: h.weather_code[start + i], day: h.is_day?.[start + i] }));
+    const lo = Math.min(...hrs.map(x => x.temp)), hi = Math.max(...hrs.map(x => x.temp)), W = 960, H = 120, step = W / hrs.length;
+    const yy = v => 18 + (hi - lo ? (hi - v) / (hi - lo) : .5) * (H - 46);
+    const pts = hrs.map((x, i) => `${(i + .5) * step},${yy(x.temp).toFixed(1)}`).join(' ');
+    const hourSvg = `<svg viewBox="0 0 ${W} ${H + 56}" class="wx-hours" preserveAspectRatio="none">
+      ${hrs.map((x, i) => `<rect x="${i * step + 4}" y="${H + 8 - x.pp * .34}" width="${step - 8}" height="${x.pp * .34}" rx="3" class="pp"/>`).join('')}
+      <polyline points="${pts}" class="tl"/>
+      ${hrs.map((x, i) => i % 3 ? '' : `<text x="${(i + .5) * step}" y="${yy(x.temp) - 8}" class="tv">${Math.round(x.temp)}°</text>
+        <text x="${(i + .5) * step}" y="${H + 26}" class="ic">${!x.day && x.code <= 1 ? '🌙' : WX(x.code)[0]}</text>
+        <text x="${(i + .5) * step}" y="${H + 48}" class="hr">${i === 0 ? 'Nu' : hhmm(x.t)}</text>`).join('')}</svg>`;
+    // regen komende 2 uur, per kwartier
+    const m15 = d.minutely_15 ? d.minutely_15.time.map((t, i) => ({ t, mm: d.minutely_15.precipitation[i] ?? 0 })).filter(x => new Date(x.t) > new Date(now - 15 * 60e3)).slice(0, 8) : [];
+    const rmax = Math.max(1, ...m15.map(x => x.mm * 4));
+    const rain = m15.length ? `<div class="wx-rain"><div class="wx-rt">${rainText(m15)}</div><div class="wx-rbars">${m15.map(x =>
+      `<div class="rb"><i style="height:${Math.max(x.mm > 0 ? 6 : 2, x.mm * 4 / rmax * 100)}%"></i><span>${hhmm(x.t)}</span></div>`).join('')}</div></div>` : '';
+    // 7 dagen
+    const dd = d.daily, tmin = Math.min(...dd.temperature_2m_min), tmax = Math.max(...dd.temperature_2m_max);
+    const days = dd.time.map((t, i) => {
+      const dt = new Date(t + 'T12:00'), nm = i === 0 ? 'Vandaag' : i === 1 ? 'Morgen' : DAYS[dt.getDay()].replace(/^./, x => x.toUpperCase());
+      const a = (dd.temperature_2m_min[i] - tmin) / ((tmax - tmin) || 1) * 100, b = (dd.temperature_2m_max[i] - tmin) / ((tmax - tmin) || 1) * 100;
+      return `<div class="wx-d"><b class="dn">${nm}</b><span class="di">${WX(dd.weather_code[i])[0]}</span>
+        <span class="dr">${dd.precipitation_sum[i] >= 0.1 ? `💧 ${num(dd.precipitation_sum[i], 1)} mm` : ''}</span>
+        <span class="dlo">${Math.round(dd.temperature_2m_min[i])}°</span><span class="dbar"><i style="left:${a}%;right:${100 - b}%"></i></span><span class="dhi">${Math.round(dd.temperature_2m_max[i])}°</span>
+        <span class="dw"><span class="arr" style="transform:rotate(${dd.wind_direction_10m_dominant[i] + 180}deg)">↑</span> ${bft(dd.wind_speed_10m_max[i])} Bft</span></div>`;
+    }).join('');
+    const sr = hhmm(dd.sunrise[0]), ss = hhmm(dd.sunset[0]), uv = c.uv_index ?? dd.uv_index_max[0];
+    body = `<div class="wx-now"><div class="wx-big">${!c.is_day && c.weather_code <= 1 ? '🌙' : icon}</div>
+        <div><div class="wx-t">${Math.round(c.temperature_2m)}°</div><div class="wx-dsc">${desc} · voelt als ${Math.round(c.apparent_temperature)}°</div></div>
+        <div class="wx-facts">
+          <div><span>Wind</span><b><span class="arr" style="transform:rotate(${c.wind_direction_10m + 180}deg)">↑</span> ${DIRS[Math.round(c.wind_direction_10m / 45) % 8]} ${bft(c.wind_speed_10m)} Bft</b><small>${Math.round(c.wind_speed_10m)} km/u, stoten ${Math.round(c.wind_gusts_10m)}</small></div>
+          <div><span>Zon</span><b>🌅 ${sr} · 🌇 ${ss}</b><small>${(() => { const n = Date.now(), up = new Date(dd.sunset[0]) - n; return up > 0 && new Date(dd.sunrise[0]) < n ? 'Nog ' + Math.floor(up / 3600e3) + ' u ' + Math.round(up % 3600e3 / 60e3) + ' min licht' : ''; })()}</small></div>
+          <div><span>UV-index</span><b>${num(uv, 0)} · ${uv < 3 ? 'laag' : uv < 6 ? 'matig' : uv < 8 ? 'hoog' : 'zeer hoog'}</b><small>vandaag max ${num(dd.uv_index_max[0], 0)}</small></div>
+        </div></div>
+      ${rain}
+      <div class="grp">Komende 24 uur <span style="text-transform:none;font-weight:500">· blauwe balkjes = kans op regen</span></div>${hourSvg}
+      <div class="grp">7 dagen</div><div class="wx-week">${days}</div>
+      <div class="grp">Buienradar</div>
+      <div class="wx-radar"><img src="https://image.buienradar.nl/2.0/image/animation/RadarMapRainNL?height=512&width=500&renderBackground=True&renderBranding=False&renderText=True&t=${Math.floor(Date.now() / 300e3)}" alt="Buienradar: neerslag in Nederland" loading="lazy"></div>
+      <p class="muted" style="font-size:12px;margin-top:10px">Bron: Open-Meteo en Buienradar · bijgewerkt ${new Date(wxFull.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</p>`;
+  }
+  const html = head + body, cur = $('#modal .sheet.wxsheet');
+  if (cur) { if (cur._html !== html) { const st = cur.scrollTop; cur.innerHTML = html; cur._html = html; cur.scrollTop = st; } return; }
+  openModal(html); const sh = $('#modal .sheet'); sh.classList.add('detail', 'wxsheet'); sh._html = html;
+}
 function weatherHTML() {
   const d = weather.data, pl = place();
   if (!d) return `<div class="muted">${weather.at ? 'Weer niet beschikbaar' : 'Weer laden…'}</div>`;
