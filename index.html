@@ -379,14 +379,22 @@
   @container (max-width: 330px) { .ts-vol .vtrack { display: none; } .ts-vol .vmid { justify-content: center; } }
   /* Breed (2x1): hoes links over de volle hoogte, rest ernaast */
   @container (min-aspect-ratio: 9/4) and (min-width: 440px) {
-    .tsw { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
-      grid-template-areas: "art txt txt" "art bar bar" "art ctl vol"; column-gap: clamp(14px, 4cqw, 24px); row-gap: 8px; align-items: center; }
+    .tsw { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr auto;
+      grid-template-areas: "art txt" "art bar" "art ctl" "art vol"; column-gap: clamp(14px, 4cqw, 24px); row-gap: 6px; align-items: center; }
     .ts-head { display: contents; }
     .t-spotify .ws-art { grid-area: art; width: 100cqh; height: 100cqh; }
     .ts-txt { grid-area: txt; } .ws-bar { grid-area: bar; } .ts-ctl { grid-area: ctl; } .ts-vol { grid-area: vol; }
     .t-spotify .ts-ctl button { width: clamp(38px, 28cqh, 60px); height: clamp(38px, 28cqh, 60px); }
     .t-spotify .ts-ctl button.play { width: clamp(44px, 34cqh, 72px); height: clamp(44px, 34cqh, 72px); }
-    .t-spotify .ts-t { font-size: clamp(16px, 13cqh, 26px); } .t-spotify .ts-s { font-size: clamp(12px, 9cqh, 18px); }
+    .t-spotify .ts-t { font-size: clamp(16px, 12cqh, 26px); } .t-spotify .ts-s { font-size: clamp(12px, 8cqh, 18px); }
+    .t-spotify .ts-ctl button { width: clamp(36px, 22cqh, 56px); height: clamp(36px, 22cqh, 56px); }
+    .t-spotify .ts-ctl button.play { width: clamp(42px, 27cqh, 64px); height: clamp(42px, 27cqh, 64px); }
+    .t-spotify .ts-vol button { height: clamp(30px, 17cqh, 44px); }
+  }
+  /* Heel breed: knoppen en volume naast elkaar */
+  @container (min-aspect-ratio: 9/4) and (min-width: 760px) {
+    .tsw { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+      grid-template-areas: "art txt txt" "art bar bar" "art ctl vol"; }
   }
   /* Hoog (1x2): grote hoes bovenaan */
   @container (max-aspect-ratio: 1/1) and (min-height: 300px) {
