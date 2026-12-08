@@ -126,6 +126,9 @@
   .setup li { margin-bottom: 10px; }
   .setup code { background: var(--panel-2); padding: 2px 6px; border-radius: 6px; word-break: break-all; }
   .setup label { display: block; margin: 16px 0 6px; font-weight: 600; }
+  .setup .chk { display: flex; align-items: center; gap: 10px; font-weight: 500; margin: 14px 0 4px; }
+  .setup .chk input { width: 20px; height: 20px; flex: none; }
+  .setup select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
   .setup input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 
   .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--panel-2); color: var(--text);
@@ -190,6 +193,38 @@
   .dash-top .alerts::-webkit-scrollbar { display: none; }
   .chip { flex: none; color: #15171a; align-self: center; display: inline-flex; align-items: center; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); font-size: 14px; font-weight: 600; }
   .chip.new { animation: chipin .3s ease-out; }
+  .badges { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; background: #fff; color: #15171a;
+    font-weight: 600; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .badge .bi { display: inline-grid; place-items: center; width: 18px; height: 18px; font-size: 15px; line-height: 1; color: #6b717a; }
+  .badge .bi svg { width: 16px; height: 16px; }
+  .badge.armed { background: #15171a; color: #fff; } .badge.armed .bi { color: #fff; }
+  .badge.green .bi { color: #1a9e4b; }
+  /* Nachtmodus: het lichte dashboard omkeren naar donker en dimmen; foto's en hoesjes weer terugdraaien */
+  body.night.view-home { --bg: #000; background: #000; }
+  body.night.view-home #main { filter: invert(1) hue-rotate(180deg) brightness(.72) contrast(.92); }
+  body.night.view-home #main :is(img, .ws-art, .t-playlist, .snap, .tile2.colored) { filter: invert(1) hue-rotate(180deg); }
+  body.night #bell, body.night .modal .sheet { filter: brightness(.85); }
+  #saver { position: fixed; inset: 0; z-index: 60; background: #000; color: #e9e9ea; display: grid; place-items: center; opacity: 0; transition: opacity .8s; cursor: none; }
+  #saver.on { opacity: 1; }
+  #saver .sv { text-align: center; transition: transform 2s ease; }
+  .sv-clock { font-size: clamp(90px, 20vw, 240px); font-weight: 200; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .sv-date { font-size: clamp(18px, 2.6vw, 30px); color: #9aa0a8; margin-top: 10px; }
+  .sv-info { font-size: clamp(16px, 2vw, 24px); color: #9aa0a8; margin-top: 22px; }
+  .sv-alert { font-size: 20px; color: #ff6b6b; margin-top: 16px; font-weight: 600; }
+  .sv-music { font-size: 18px; color: #7c8289; margin-top: 18px; }
+  body.night #saver { color: #8a8d92; } body.night .sv-date, body.night .sv-info { color: #5d6167; }
+  .t-timeline { padding-bottom: 6px; }
+  .tl-h { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+  .tl { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: 0 -6px; -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
+  .tl-i { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 6px; border-bottom: 1px solid #f0f1f3; font-size: 14px; }
+  .tl-i.bad { color: #dc2626; font-weight: 600; }
+  .tl-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: #f2f3f5; font-size: 14px; color: #555b63; }
+  .tl-ic svg { width: 16px; height: 16px; }
+  .tl-tx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl-t { color: #8a9099; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chkrow { display: flex; align-items: center; gap: 10px; padding: 12px 4px; font-size: 16px; border-bottom: 1px solid #eceef1; }
+  .chkrow input { width: 20px; height: 20px; margin: 0; }
   @keyframes chipin { from { transform: translateY(-6px); opacity: 0; } }
   .chip .chip-main { padding: 8px 6px 8px 14px; color: inherit; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
   .chip .chip-main::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--cc); }
@@ -537,7 +572,7 @@ const LS = {
 /* App-modus: dit paneel wordt aangeboden door de Homey-app "Tablet Dashboard" (zie map homey-app).
    Dan praat de app met Homey en Spotify; indeling en instellingen staan centraal in de app. */
 const APP = window.HOMEY_APP || null;
-const SHARED_KEYS = ['preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime'];
+const SHARED_KEYS = ['preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'saverMin', 'saverNight'];
 if (APP) {
   const st = APP.store || {};
   if (st.dash) LS.set('dash', JSON.stringify(st.dash));
@@ -830,6 +865,7 @@ function currentPos() {
   return p.is_playing ? Math.min(p.progress_ms + (Date.now() - lastPoll), p.item.duration_ms) : p.progress_ms;
 }
 function tick() {
+  nightCheck();
   if (state.view === 'home') updateClock();
   const p = state.player;
   if (!p?.item) return;
@@ -942,7 +978,8 @@ async function homeyPoll() {
     HY.devices = await homey('/manager/devices/device');
     HY.err = null; diffEvents(prev, HY.devices);
     await homeyStatic();
-    HY.users = await homey('/manager/users/user').catch(() => HY.users);
+    const prevUsers = HY.users; HY.users = await homey('/manager/users/user').catch(() => HY.users); logPresence(prevUsers, HY.users);
+    if (curPage().tiles.some(t => t.type === 'timeline')) loadNotes();
     if (!dash.auto) autoLayout();
     homeyRealtime(); rtSubscribeAll();
   } catch (e) { HY.err = e.message; }
@@ -950,7 +987,7 @@ async function homeyPoll() {
   if (state.sheet) renderSheet();
   homeyTimer = setTimeout(homeyPoll, RT.live ? 60000 : document.hidden || state.view !== 'home' ? 20000 : 4000);
 }
-const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence'];
+const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence', 'timeline'];
 const dev = id => HY.devices?.[id];
 const capv = (d, c) => d?.capabilitiesObj?.[c]?.value;
 function zoneTree(zoneId) {
@@ -1222,9 +1259,10 @@ function renderHome() {
     </div>`;
   renderDashTop(); sizeRows();
   pg.tiles.forEach(fillTile);
-  if (pg.tiles.some(t => t.type === 'weather')) loadWeather();
+  if (pg.tiles.some(t => t.type === 'weather') || badgeList().includes('out')) loadWeather();
   if (pg.tiles.some(t => HOMEY_TYPES.includes(t.type)) && homeyOn() && !HY.devices) homeyPoll();
   pg.tiles.filter(t => t.type === 'chart').forEach(t => loadChart(t));
+  if (pg.tiles.some(t => t.type === 'timeline')) loadNotes();
 }
 function renderDashTop() {
   const el = $('#dashtop'); if (!el) return;
@@ -1233,13 +1271,14 @@ function renderDashTop() {
     : homeyOn() && HY.devices ? `<span class="live ${RT.live ? 'on' : ''}" title="${RT.live ? 'Live verbonden met Homey' : 'Live lukt niet' + (RT.err ? ': ' + esc(RT.err) : '') + ' — vernieuwt elke 4 seconden'}">${RT.live ? 'Live' : 'Elke 4 s'}</span>` : '';
   const h = state.edit
     ? `${pages}<button class="tb" data-dash="addpage">+ Pagina</button><span class="sp"></span>
-       <button class="tb" data-dash="rename">Naam wijzigen</button>${dash.pages.length > 1 ? '<button class="tb" data-dash="delpage">Pagina verwijderen</button>' : ''}
+       <button class="tb" data-dash="badges">Statusbadges</button><button class="tb" data-dash="rename">Naam wijzigen</button>${dash.pages.length > 1 ? '<button class="tb" data-dash="delpage">Pagina verwijderen</button>' : ''}
        <button class="tb primary" data-dash="done">Klaar</button>`
-    : `${pages}<div class="alerts" id="alerts"></div>${warn}<button class="tb" data-dash="edit">✎ Bewerken</button>
+    : `${pages}<div class="alerts" id="alerts"></div><div class="badges" id="badges"></div>${warn}<button class="tb" data-dash="edit">✎ Bewerken</button>
        ${isLoggedIn() ? `<button class="tb" data-view="player" aria-label="Muziek">♪ Muziek</button>` : ''}<button class="tb" data-view="settings" aria-label="Instellingen">${I.gear}</button>`;
   if (el._h !== h) {               // alleen opnieuw opbouwen als er echt iets anders is
-    const keep = $('#alerts'); el._h = h; el.innerHTML = h;
+    const keep = $('#alerts'), keepB = $('#badges'); el._h = h; el.innerHTML = h;
     const slot = $('#alerts'); if (keep && slot) slot.replaceWith(keep);
+    const slotB = $('#badges'); if (keepB && slotB) slotB.replaceWith(keepB);
   }
   renderAlerts();
 }
@@ -1343,6 +1382,13 @@ const TILE = {
   },
   mood: (t) => `<div class="corner">${I.sparkle}</div><div class="name">${esc(t.label || HY.moods?.[t.moodId]?.name || 'Sfeer')}</div><div class="sub2">Activeren</div>`,
   flow: (t) => `<div class="corner">${I.flow}</div><div class="name">${esc(t.label || HY.flows?.find(f => f.id === t.flowId)?.name || 'Flow')}</div><div class="sub2">Starten</div>`,
+  timeline: (t) => {
+    const src = t.src || 'all';
+    const list = [...(src !== 'homey' ? EVENTS : []), ...(src !== 'local' ? NOTES.list : [])].sort((a, b) => b.t - a.t).slice(0, 30);
+    if (!list.length) return `<div class="tl-h">Tijdlijn</div><div class="muted" style="margin-top:8px">${homeyOn() ? 'Nog geen gebeurtenissen. Hier komen aanbellen, beweging, deuren, alarm, apparaten die klaar zijn en meldingen uit Homey.' : 'Koppel Homey bij Instellingen'}</div>`;
+    return `<div class="tl-h">Tijdlijn</div><div class="tl">${list.map(e => `<div class="tl-i${e.bad ? ' bad' : ''}"${e.dev ? ` data-tl-dev="${e.dev}"` : ''}>
+      <span class="tl-ic">${EV_IC[e.ic] || '•'}</span><span class="tl-tx">${esc(e.text)}</span><span class="tl-t">${whenText(e.t)}</span></div>`).join('')}</div>`;
+  },
   presence: () => {
     if (!HY.users) return needHomey();
     const users = Object.values(HY.users).filter(u => u.enabled !== false);
@@ -1597,6 +1643,7 @@ function computeAlerts() {
   return out.sort((a, b) => order[a.level] - order[b.level]);
 }
 function renderAlerts() {
+  renderBadges();
   const el = $('#alerts'); if (!el) return;
   const list = HY.devices ? computeAlerts() : [];
   const seen = renderAlerts.seen || (renderAlerts.seen = new Set());
@@ -1605,6 +1652,56 @@ function renderAlerts() {
   if (el._h === cmp) return;
   el._h = cmp; el.innerHTML = html;
   list.forEach(a => seen.add(a.key));
+}
+
+/* ---------- Statusbadges: vaste kleine chips bovenin (binnen, buiten, alarm, thuis, stroom) ---------- */
+const BADGES = {
+  in: { label: 'Binnentemperatuur', get() {
+    const devs = Object.values(HY.devices || {});
+    const d = devs.find(x => x.capabilitiesObj?.target_temperature && x.capabilitiesObj?.measure_temperature)
+      || devs.find(x => x.capabilitiesObj?.measure_temperature && /woonkamer|living/i.test(HY.zones?.[x.zone]?.name || ''));
+    const v = d && capv(d, 'measure_temperature');
+    return v == null ? null : { icon: I.home, text: num(v) + '°', title: 'Binnen · ' + d.name, dev: d.id };
+  } },
+  out: { label: 'Buitentemperatuur', get() {
+    const c = weather.data?.current; if (!c) return null;
+    return { icon: WX(c.weather_code)[0], text: num(c.temperature_2m) + '°', title: 'Buiten · ' + WX(c.weather_code)[1] };
+  } },
+  alarm: { label: 'Alarm', get() {
+    const d = Object.values(HY.devices || {}).find(x => kindOf(x) === 'alarm'); if (!d) return null;
+    const v = capv(d, 'CMD_SET_ARMING'), t = String(capTitle(d, 'CMD_SET_ARMING', v) ?? '–');
+    const off = /uit|disarm|off|ontwapen/i.test(t);
+    return { icon: I.shield, text: t, title: 'Alarm · ' + d.name, dev: d.id, cls: off ? '' : 'armed' };
+  } },
+  home: { label: 'Wie is thuis', get() {
+    const us = Object.values(HY.users || {}).filter(u => u.enabled !== false); if (!us.length) return null;
+    const h = us.filter(u => u.present);
+    return { icon: '👤', text: !h.length ? 'niemand thuis' : h.length === us.length && us.length > 2 ? 'iedereen thuis' : h.map(u => u.name.split(' ')[0]).join(' & '), title: 'Thuis' };
+  } },
+  power: { label: 'Stroom nu', get() {
+    const m = findMeter(), v = m && capv(m, 'measure_power'); if (v == null) return null;
+    return { icon: I.bolt, text: kw(v), title: v < 0 ? 'Terugleveren' : 'Verbruik nu', dev: m.id, cls: v < 0 ? 'green' : '' };
+  } },
+};
+const badgeList = () => (Array.isArray(dash.badges) ? dash.badges : Object.keys(BADGES)).filter(k => BADGES[k]);
+function renderBadges() {
+  const el = $('#badges'); if (!el) return;
+  const html = homeyOn() || weather.data ? badgeList().map(k => { let b; try { b = BADGES[k].get(); } catch { b = null; } if (!b) return '';
+    return `<button class="badge ${b.cls || ''}" data-badge="${k}" title="${esc(b.title)}"><span class="bi">${b.icon}</span>${esc(b.text)}</button>`; }).join('') : '';
+  if (el._h === html) return; el._h = html; el.innerHTML = html;
+}
+function badgeTap(k) {
+  let b; try { b = BADGES[k]?.get(); } catch {} if (!b) return;
+  if (b.dev) return openDetail({ type: 'device', deviceId: b.dev });
+  toast(b.title + ': ' + b.text);
+}
+function badgeSettings() {
+  const on = new Set(badgeList());
+  openModal(`${sheetHead('Statusbadges bovenin')}<p class="sub">Kies welke badges je bovenin wilt zien. Ze gelden voor alle pagina's.</p>
+    <div class="opt-list">${Object.entries(BADGES).map(([k, b]) => `<label class="chkrow"><input type="checkbox" data-bk="${k}" ${on.has(k) ? 'checked' : ''}> ${esc(b.label)}</label>`).join('')}</div>`);
+  document.querySelectorAll('[data-bk]').forEach(cb => cb.onchange = () => {
+    dash.badges = [...document.querySelectorAll('[data-bk]')].filter(x => x.checked).map(x => x.dataset.bk); saveDash(); renderBadges();
+  });
 }
 function dismissAlert(key) {
   dismissed[key] = Date.now() + 24 * 3600e3; saveDismissed(); renderAlerts();
@@ -1615,10 +1712,66 @@ saveDismissed();
 /* ---------- Gebeurtenissen: deurbel ---------- */
 function onCapEvent(id, cap, value, old) {
   if (value === true && old !== true && cap === 'NTFY_PRESS_DOORBELL') doorbellPopup(id, true);
+  logCapEvent(id, cap, value, old);
+}
+
+/* ---------- Tijdlijn: gebeurtenissen van apparaten + de tijdlijn van Homey zelf ---------- */
+let EVENTS = []; try { EVENTS = JSON.parse(LS.get('events') || '[]'); } catch {}
+const wasRunning = {};
+function addEvent(e) {
+  const last = EVENTS.find(x => x.key === e.key);
+  if (last && Date.now() - last.t < 5 * 60e3) return;          // dezelfde melding binnen 5 min: niet nog eens
+  EVENTS.unshift({ t: Date.now(), ...e }); EVENTS = EVENTS.slice(0, 80);
+  LS.set('events', JSON.stringify(EVENTS)); refreshTiles(t => t.type === 'timeline');
+}
+function logCapEvent(id, cap, value, old) {
+  const d = dev(id); if (!d) return;
+  const n = (d.name || '').trim(), z = HY.zones?.[d.zone]?.name || '';
+  if (cap === 'NTFY_PRESS_DOORBELL' && value === true && old !== true) return addEvent({ key: id + ':bell', ic: 'bell', text: 'Er werd aangebeld', dev: id });
+  if (cap === 'alarm_motion' && value === true && old !== true) return addEvent({ key: id + ':motion', ic: 'motion', text: 'Beweging' + (z ? ' · ' + z : ''), dev: id });
+  if (cap === 'alarm_contact' && value === true && old !== true) return addEvent({ key: id + ':open', ic: 'door', text: n + ' open', dev: id });
+  if (cap === 'CMD_SET_ARMING' && value !== old) return addEvent({ key: id + ':arm:' + value, ic: 'shield', text: 'Alarm: ' + capTitle(d, cap, value), dev: id });
+  if (['alarm_smoke', 'alarm_water', 'alarm_generic'].includes(cap) && value === true && old !== true) return addEvent({ key: id + ':' + cap, ic: 'alert', text: (cap === 'alarm_smoke' ? 'Rook: ' : cap === 'alarm_water' ? 'Lekkage: ' : 'Alarm: ') + n, dev: id, bad: true });
+  const k = kindOf(d);
+  if (k === 'lgwasher' || k === 'homeconnect') {
+    const a = applianceInfo(d);
+    if (a.running && !wasRunning[id]) addEvent({ key: id + ':start', ic: k === 'homeconnect' ? 'dish' : 'washer', text: n + ' gestart', dev: id });
+    if (a.done && wasRunning[id]) addEvent({ key: id + ':done', ic: k === 'homeconnect' ? 'dish' : 'washer', text: n + ' is klaar', dev: id });
+    wasRunning[id] = a.running;
+  }
+  if (k === 'vacuum' && cap === 'vacuumcleaner_state' && value !== old && (value === 'cleaning' || old === 'cleaning'))
+    addEvent({ key: id + ':' + value, ic: 'vacuum', text: n + (value === 'cleaning' ? ' begint te zuigen' : ' is klaar met zuigen'), dev: id });
+}
+function logPresence(prev, now) {
+  if (!prev || !now) return;
+  for (const u of Object.values(now)) {
+    const p = prev[u.id]; if (!p || p.present === u.present) continue;
+    addEvent({ key: u.id + ':present:' + u.present, ic: 'person', text: u.name.split(' ')[0] + (u.present ? ' kwam thuis' : ' ging weg') });
+  }
+}
+// Homey's eigen tijdlijn (meldingen van flows en apps); lukt niet als de API-sleutel er geen rechten voor heeft.
+const NOTES = { list: [], at: 0, err: null };
+async function loadNotes(force) {
+  if (!homeyOn() || (!force && Date.now() - NOTES.at < 60e3)) return;
+  NOTES.at = Date.now();
+  try {
+    const r = await homey('/manager/notifications/notification');
+    NOTES.list = Object.values(r || {}).map(x => ({ t: Date.parse(x.dateCreated) || 0, text: String(x.excerpt || '').replace(/\*\*|__|\[\[|\]\]/g, '').trim(), ic: 'homey', key: x.id }))
+      .filter(x => x.text).sort((a, b) => b.t - a.t).slice(0, 60);
+    NOTES.err = null;
+  } catch (e) { NOTES.err = e.message; }
+  refreshTiles(t => t.type === 'timeline');
+}
+const EV_IC = { bell: I.bell, motion: '🚶', door: '🚪', shield: I.shield, alert: '⚠️', washer: I.washer, dish: I.dish, vacuum: I.vacuum, person: '👤', homey: '🏠' };
+function whenText(t) {
+  const d = new Date(t), now = new Date(), hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  return days === 0 ? hhmm : days === 1 ? 'gisteren ' + hhmm : d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + ' ' + hhmm;
 }
 let dingTimer;
 function doorbellPopup(id, rang) {
   const d = dev(id); if (!d) return;
+  hideSaver();
   try { if (window.fully) { fully.turnScreenOn(); fully.bringToForeground?.(); } } catch {}
   if (rang && LS.get('chime') !== 'off') chime();
   const c = d.capabilitiesObj, snap = c.CMD_SNAPSHOT?.value, qr = c.CMD_DOORBELL_QUICK_RESPONSE;
@@ -1853,6 +2006,7 @@ function dashAction(kind) {
   if (kind === 'edit') { state.edit = true; return renderHome(); }
   if (kind === 'done') { state.edit = false; saveDash(); return renderHome(); }
   if (kind === 'add') return openPicker();
+  if (kind === 'badges') return badgeSettings();
   if (kind === 'addpage') { const n = prompt('Naam van de nieuwe pagina:', 'Pagina ' + (dash.pages.length + 1)); if (!n) return;
     dash.pages.push({ name: n.trim(), tiles: [] }); dash.page = dash.pages.length - 1; saveDash(); return renderHome(); }
   if (kind === 'rename') { const n = prompt('Nieuwe naam:', curPage().name); if (!n) return; curPage().name = n.trim(); saveDash(); return renderHome(); }
@@ -1882,7 +2036,7 @@ function openPicker() {
     <div class="grp">Homey</div><div class="opt-grid">
       ${opt('lights', '💡 Lampen-overzicht', 'Alle ruimtes in één tegel, vegen = dimmen')}${opt('device', '🔌 Apparaat', 'Lamp, stekker, sensor, thermostaat')}${opt('zone', '🏠 Ruimte', 'Lampen van één ruimte, vegen = dimmen')}
       ${opt('mood', '✨ Sfeer', 'Sfeer activeren')}${opt('flow', '⚡ Flow', 'Flow starten')}
-      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}
+      ${opt('chart', '📈 Grafiek', 'Verloop uit Insights')}${opt('presence', '👥 Aanwezigheid', 'Wie is thuis')}${opt('timeline', '🕘 Tijdlijn', 'Aanbellen, beweging, deuren, alarm, klaar-meldingen')}
       ${opt('energy', '⚡ Energiestroom', 'Zon → huis → net, vandaag')}${opt('solar', '☀️ Zonneprognose', 'Vandaag, morgen, beste moment')}</div>
     <div class="grp">Snel</div><div class="opt-grid">${opt('housepage', '🏡 Huis-pagina', 'Nieuwe pagina met energie, apparaten, alarm en deurbel')}
       ${opt('arrange', '💡 Verlichting indelen', 'Lampen-tegel hier + pagina met een tegel per ruimte')}</div>`);
@@ -1909,6 +2063,7 @@ async function pick(k) {
   const devs = Object.values(HY.devices).sort((a, b) => zname(a.zone).localeCompare(zname(b.zone)) || a.name.localeCompare(b.name));
   const grouped = (list, map) => { const out = []; let last; for (const d of list) { const g = zname(d.zone); if (g !== last) { out.push({ grp: g || 'Zonder zone' }); last = g; } out.push(map(d)); } return out; };
   if (k === 'presence') return addTile({ type: 'presence' });
+  if (k === 'timeline') { loadNotes(true); return addTile({ type: 'timeline', size: '1x2' }); }
   if (k === 'energy') return addTile({ type: 'energy', size: '2x1' });
   if (k === 'solar') return addTile({ type: 'solar' });
   if (k === 'housepage') return addHousePage();
@@ -1992,7 +2147,7 @@ async function loadWeather(force = false) {
   } catch { weather.data = null; weather.at = Date.now(); }
   renderWeather();
 }
-function renderWeather() { refreshTiles(t => t.type === 'weather'); }
+function renderWeather() { refreshTiles(t => t.type === 'weather'); renderBadges(); }
 function weatherHTML() {
   const d = weather.data, pl = place();
   if (!d) return `<div class="muted">${weather.at ? 'Weer niet beschikbaar' : 'Weer laden…'}</div>`;
@@ -2224,6 +2379,15 @@ function renderSettings() {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div><label for="wxa">Breedtegraad</label><input id="wxa" value="${esc(pl.lat)}" inputmode="decimal"></div>
       <div><label for="wxo">Lengtegraad</label><input id="wxo" value="${esc(pl.lon)}" inputmode="decimal"></div></div>
+    <h3>Nachtmodus en klokscherm</h3>
+    <label class="chk"><input type="checkbox" id="non" ${LS.get('nightOn') !== 'off' ? 'checked' : ''}> Nachtmodus: donker en gedimd dashboard</label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><label for="nfrom">Van</label><input id="nfrom" type="time" value="${esc(LS.get('nightFrom') || '22:30')}"></div>
+      <div><label for="nto">Tot</label><input id="nto" type="time" value="${esc(LS.get('nightTo') || '07:00')}"></div></div>
+    <label class="chk"><input type="checkbox" id="ndim" ${LS.get('nightDim') !== 'off' ? 'checked' : ''}> 's Nachts ook de schermhelderheid verlagen (Fully Kiosk)</label>
+    <label for="smin">Klokscherm na een tijd zonder aanraken</label>
+    <select id="smin">${[['0', 'Nooit'], ['1', '1 minuut'], ['2', '2 minuten'], ['5', '5 minuten'], ['10', '10 minuten'], ['30', '30 minuten']].map(([v, l]) => `<option value="${v}" ${String(LS.get('saverMin') ?? '5') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label class="chk"><input type="checkbox" id="snight" ${LS.get('saverNight') === 'on' ? 'checked' : ''}> Klokscherm alleen 's nachts</label>
     <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
       <button class="btn" id="save">Opslaan</button>${isLoggedIn() ? '<button class="btn ghost" id="logout">Spotify uitloggen</button>' : '<button class="btn ghost" data-setup>Spotify koppelen</button>'}</div>
     <h3>Indeling</h3>
@@ -2235,6 +2399,9 @@ function renderSettings() {
   $('#save').onclick = () => {
     LS.set('preferredDevice', $('#pref').value.trim()); LS.set('clientId', $('#cid').value.trim());
     LS.set('wxName', $('#wxn').value.trim()); LS.set('wxLat', $('#wxa').value.trim()); LS.set('wxLon', $('#wxo').value.trim());
+    LS.set('nightOn', $('#non').checked ? 'on' : 'off'); LS.set('nightFrom', $('#nfrom').value || '22:30'); LS.set('nightTo', $('#nto').value || '07:00');
+    LS.set('nightDim', $('#ndim').checked ? 'on' : 'off'); LS.set('saverMin', $('#smin').value); LS.set('saverNight', $('#snight').checked ? 'on' : 'off');
+    NIGHT.on = null; nightCheck();
     if (APP) { const settings = {}; SHARED_KEYS.forEach(k => { if (LS.get(k) != null) settings[k] = LS.get(k); }); appSave({ settings }); appPost('/spotify/client', { clientId: LS.get('clientId') }); }
     weather.data = null; toast('Opgeslagen');
   };
@@ -2320,6 +2487,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button');
   if (!b) {
     // Tik op de widget of mini-speler (buiten de knoppen) = open de volledige speler.
+    const tli = e.target.closest('[data-tl-dev]');
+    if (tli && !state.edit) { const d = dev(tli.dataset.tlDev); if (d) return kindOf(d) === 'doorbell' ? doorbellPopup(d.id, false) : openDetail({ type: 'device', deviceId: d.id }); }
     const lr = e.target.closest('.lrow');
     if (lr && !state.edit) { const u = roomUnits(lr.dataset.room); return zoneSet(lr.dataset.room, !u.some(d => capv(d, 'onoff')), u); }
     const tl = e.target.closest('[data-tid]');
@@ -2335,6 +2504,7 @@ document.addEventListener('click', async e => {
     if (b.dataset.bellQr) { try { await homey(`/manager/devices/device/${b.dataset.did}/capability/CMD_DOORBELL_QUICK_RESPONSE`, { method: 'PUT', body: { value: b.dataset.bellQr } }); toast('Bericht afgespeeld'); } catch (err) { toast(err.message, true); } return; }
     if (b.dataset.page) { dash.page = +b.dataset.page; saveDash(); return renderHome(); }
     if (b.dataset.dash) return dashAction(b.dataset.dash);
+    if (b.dataset.badge) return badgeTap(b.dataset.badge);
     if (b.dataset.edit) return editAction(b.dataset.edit, b.dataset.tid);
     if (b.dataset.tact) return await tileAction(b);
     if (b.closest('#modal .detail') && (b.dataset.did || b.dataset.zid)) return await sheetAction(b);
@@ -2374,7 +2544,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 
 /* ---------- Koppelen: een ander apparaat instellen met een QR-code of link ----------
    Alles zit achter het #-teken van de link: dat deel wordt nooit naar GitHub of een andere server gestuurd. */
-const PAIR_KEYS = ['hBase', 'hKey', 'clientId', 'preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'hLive'];
+const PAIR_KEYS = ['hBase', 'hKey', 'clientId', 'preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'hLive', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'saverMin', 'saverNight'];
 const PAIR_TTL = 30 * 60e3;
 const b64u = bytes => { let t = ''; bytes.forEach(b => t += String.fromCharCode(b)); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = str => Uint8Array.from(atob(str.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -2426,6 +2596,60 @@ async function handlePair() {
   if (Array.isArray(o.d?.pages)) { dash = o.d; dash.auto = true; saveDash(); }
   toast(o.s.clientId && !LS.get('refresh') ? 'Gekoppeld! Log nog één keer in bij Spotify.' : 'Gekoppeld!');
 }
+
+/* ---------- Nachtmodus en klokscherm ---------- */
+const NIGHT = { on: null, saver: false, idleAt: Date.now(), bright: null, moved: 0 };
+const hm = v => { const [h, m] = String(v || '').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+function isNight() {
+  if (LS.get('nightOn') === 'off') return false;
+  const from = hm(LS.get('nightFrom') || '22:30'), to = hm(LS.get('nightTo') || '07:00'), d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+  return from <= to ? now >= from && now < to : now >= from || now < to;
+}
+function nightCheck() {
+  const n = isNight();
+  if (n !== NIGHT.on) { NIGHT.on = n; document.body.classList.toggle('night', n); fullyBright(n); }
+  const min = Number(LS.get('saverMin') ?? 5), onlyNight = LS.get('saverNight') === 'on';
+  if (!NIGHT.saver && min > 0 && (!onlyNight || n) && Date.now() - NIGHT.idleAt > min * 60e3
+      && state.view === 'home' && !state.edit && !$('#bell') && !$('#modal') && !state.setup) showSaver();
+  if (NIGHT.saver) updateSaver();
+}
+function fullyBright(night) {
+  try {
+    if (!window.fully?.setScreenBrightness || LS.get('nightDim') === 'off') return;
+    if (night) { if (NIGHT.bright == null) NIGHT.bright = fully.getScreenBrightness?.() ?? 200; fully.setScreenBrightness(25); }
+    else if (NIGHT.bright != null) { fully.setScreenBrightness(NIGHT.bright); NIGHT.bright = null; }
+  } catch {}
+}
+function showSaver() {
+  NIGHT.saver = true;
+  let el = $('#saver'); if (!el) { el = document.createElement('div'); el.id = 'saver'; document.body.appendChild(el); }
+  el.innerHTML = '<div class="sv"><div class="sv-clock"></div><div class="sv-date"></div><div class="sv-info"></div><div class="sv-alert"></div><div class="sv-music"></div></div>';
+  NIGHT.moved = 0; updateSaver(); requestAnimationFrame(() => el.classList.add('on'));
+}
+function hideSaver() { NIGHT.saver = false; NIGHT.idleAt = Date.now(); const el = $('#saver'); if (el) el.remove(); }
+function updateSaver() {
+  const el = $('#saver'); if (!el) return;
+  const d = new Date(), set = (sel, txt) => { const n = el.querySelector(sel); if (n && n.textContent !== txt) n.textContent = txt; };
+  set('.sv-clock', String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'));
+  set('.sv-date', dateText());
+  const parts = []; try { const o = BADGES.out.get(); if (o) parts.push(o.icon + ' ' + o.text + ' buiten'); const i = BADGES.in.get(); if (i) parts.push(i.text + ' binnen'); } catch {}
+  set('.sv-info', parts.join('  ·  '));
+  const bad = HY.devices ? computeAlerts().filter(a => a.level === 'bad') : [];
+  set('.sv-alert', bad.map(a => a.text).join(' · '));
+  const it = state.player?.is_playing && state.player.item;
+  set('.sv-music', it ? '♪ ' + it.name + ' — ' + (it.type === 'episode' ? it.show?.name : artists(it.artists)) : '');
+  if (Date.now() - NIGHT.moved > 60e3) {   // elke minuut iets verschuiven, tegen inbranden
+    NIGHT.moved = Date.now();
+    const sv = el.querySelector('.sv'); if (sv) sv.style.transform = `translate(${Math.round(Math.random() * 80 - 40)}px, ${Math.round(Math.random() * 60 - 30)}px)`;
+  }
+}
+// Elke aanraking telt als activiteit; een tik op het klokscherm sluit het (zonder iets anders aan te tikken).
+['pointerdown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, e => {
+  NIGHT.idleAt = Date.now();
+  if (NIGHT.saver) { e.preventDefault(); e.stopPropagation(); NIGHT.swallow = Date.now(); hideSaver(); }
+}, { capture: true, passive: false }));
+// de klik die bij het wegtikken van het klokscherm hoort, niet doorgeven aan de tegel eronder
+document.addEventListener('click', e => { if (Date.now() - (NIGHT.swallow || 0) < 900) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 /* ---------- Start ---------- */
 (async () => {
