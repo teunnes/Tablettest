@@ -185,14 +185,15 @@
   /* Nu belangrijk */
   .dash-top .alerts { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 4px; }
   .dash-top .alerts::-webkit-scrollbar { display: none; }
-  .chip { flex: none; color: #15171a; align-self: center; display: inline-flex; align-items: center; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); font-size: 14px; font-weight: 600; animation: chipin .3s ease-out; }
+  .chip { flex: none; color: #15171a; align-self: center; display: inline-flex; align-items: center; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06); font-size: 14px; font-weight: 600; }
+  .chip.new { animation: chipin .3s ease-out; }
   @keyframes chipin { from { transform: translateY(-6px); opacity: 0; } }
   .chip .chip-main { padding: 8px 6px 8px 14px; color: inherit; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
   .chip .chip-main::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--cc); }
   .chip .chip-x { padding: 9px 12px 9px 6px; color: #9ca3af; font-size: 12px; }
   .chip:not(:has(.chip-x)) .chip-main { padding-right: 14px; }
   .chip.lv-info { --cc: #3b82f6; } .chip.lv-good { --cc: #22c55e; } .chip.lv-warn { --cc: #f59e0b; background: #fff8eb; }
-  .chip.lv-bad { --cc: #fff; background: #dc2626; color: #fff; animation: chipin .3s ease-out, blink 1.4s infinite; }
+  .chip.lv-bad { --cc: #fff; background: #dc2626; color: #fff; animation: blink 1.4s infinite; }
   @keyframes blink { 50% { background: #991b1b; } }
   .warn-t { color: #c2410c !important; font-weight: 600; }
   .tile2.colored .warn-t { color: #fde68a !important; }
@@ -1015,12 +1016,16 @@ function renderDashTop() {
   const pages = dash.pages.map((p, i) => `<button class="pg" data-page="${i}" aria-current="${i === (dash.page || 0)}">${esc(p.name)}</button>`).join('');
   const warn = homeyOn() && HY.err ? `<span class="warn">⚠ ${esc(HY.err)}</span>`
     : homeyOn() && HY.devices ? `<span class="live ${RT.live ? 'on' : ''}" title="${RT.live ? 'Live verbonden met Homey' : 'Live lukt niet' + (RT.err ? ': ' + esc(RT.err) : '') + ' — vernieuwt elke 4 seconden'}">${RT.live ? 'Live' : 'Elke 4 s'}</span>` : '';
-  el.innerHTML = state.edit
+  const h = state.edit
     ? `${pages}<button class="tb" data-dash="addpage">+ Pagina</button><span class="sp"></span>
        <button class="tb" data-dash="rename">Naam wijzigen</button>${dash.pages.length > 1 ? '<button class="tb" data-dash="delpage">Pagina verwijderen</button>' : ''}
        <button class="tb primary" data-dash="done">Klaar</button>`
     : `${pages}<div class="alerts" id="alerts"></div>${warn}<button class="tb" data-dash="edit">✎ Bewerken</button>
        ${isLoggedIn() ? '' : `<button class="tb" data-view="settings" aria-label="Instellingen">${I.gear}</button>`}`;
+  if (el._h !== h) {               // alleen opnieuw opbouwen als er echt iets anders is
+    const keep = $('#alerts'); el._h = h; el.innerHTML = h;
+    const slot = $('#alerts'); if (keep && slot) slot.replaceWith(keep);
+  }
   renderAlerts();
 }
 function sizeRows() {
@@ -1047,9 +1052,11 @@ function fillTile(t) {
       <button data-edit="size" data-tid="${t.id}" aria-label="Grootte" title="Grootte: ${t.size}">⤢</button>
       <button data-edit="color" data-tid="${t.id}" aria-label="Kleur">🎨</button>
       <button data-edit="del" class="del" data-tid="${t.id}" aria-label="Verwijderen">✕</button></div>`;
-  el.innerHTML = html;
+  if (el._h === html) return;          // niets veranderd: niet opnieuw tekenen (voorkomt knipperen)
+  el._h = html; el.innerHTML = html;
   const nb = el.querySelector('.big');
   if (nb && oldBig != null && oldBig !== nb.textContent) { nb.classList.add('bump'); }
+  if (el.querySelector('.wsbar')) tick();
 }
 const needHomey = () => homeyOn() ? (HY.err ? `<div class="muted">${esc(HY.err)}</div>` : '<div class="muted">Laden…</div>')
   : '<div class="muted">Koppel Homey bij Instellingen</div>';
@@ -1165,7 +1172,7 @@ function spotifyHTML() {
   return `<div class="ts-head"><div class="ws-art" ${bg(art)}></div>
       <div style="min-width:0"><div class="ts-t">${esc(it.name)}</div><div class="ts-s">${esc(it.type === 'episode' ? it.show?.name : artists(it.artists))}</div>
       <div class="ts-d">${I.speaker}${esc(p.device?.name || '')}</div></div></div>
-    <div class="ws-bar"><i class="wsbar" style="width:${currentPos() / it.duration_ms * 100}%"></i></div>
+    <div class="ws-bar"><i class="wsbar"></i></div>
     <div class="ts-ctl">
       <button data-act="prev" aria-label="Vorige">${I.prev}</button>
       <button data-act="toggle" class="play" aria-label="${p.is_playing ? 'Pauze' : 'Afspelen'}">${p.is_playing ? I.pause : I.play}</button>
@@ -1353,7 +1360,12 @@ function computeAlerts() {
 function renderAlerts() {
   const el = $('#alerts'); if (!el) return;
   const list = HY.devices ? computeAlerts() : [];
-  el.innerHTML = list.map(a => `<span class="chip lv-${a.level}"><button class="chip-main" data-alert-dev="${a.devId}">${esc(a.text)}</button>${a.level !== 'bad' ? `<button class="chip-x" data-alert-x="${esc(a.key)}" aria-label="Verbergen">✕</button>` : ''}</span>`).join('');
+  const seen = renderAlerts.seen || (renderAlerts.seen = new Set());
+  const html = list.map(a => `<span class="chip lv-${a.level}${seen.has(a.key) ? '' : ' new'}"><button class="chip-main" data-alert-dev="${a.devId}">${esc(a.text)}</button>${a.level !== 'bad' ? `<button class="chip-x" data-alert-x="${esc(a.key)}" aria-label="Verbergen">✕</button>` : ''}</span>`).join('');
+  const cmp = html.replace(/ new"/g, '"');
+  if (el._h === cmp) return;
+  el._h = cmp; el.innerHTML = html;
+  list.forEach(a => seen.add(a.key));
 }
 function dismissAlert(key) {
   dismissed[key] = Date.now() + 24 * 3600e3; saveDismissed(); renderAlerts();
