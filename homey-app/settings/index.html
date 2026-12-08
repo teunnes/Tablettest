@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script type="text/javascript" src="/homey.js" data-origin="settings"></script>
+  <script type="text/javascript" src="qrcode.js"></script>
+  <style>
+    .st { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(127,127,127,.2); font-size: 15px; }
+    .st b { text-align: right; }
+    .ok { color: #1a9e4b; } .bad { color: #d23c3c; }
+    #addr { font-size: 20px; font-weight: 700; word-break: break-all; }
+    #qr { width: 200px; margin: 10px auto; background: #fff; padding: 8px; border-radius: 10px; }
+    #qr svg { display: block; width: 100%; height: auto; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+    .hint { color: #777; font-size: 13px; margin: 6px 0 0; }
+  </style>
+</head>
+<body>
+  <h1 class="homey-title">Tablet Dashboard</h1>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend">Openen op een tablet of telefoon</legend>
+    <p class="hint">Op je thuiswifi, in de browser of in Fully Kiosk:</p>
+    <p id="addr">…</p>
+    <div id="qr"></div>
+    <button class="homey-button-secondary-full" id="open">Openen</button>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend">Status</legend>
+    <div class="st"><span>Webserver</span><b id="s-server">…</b></div>
+    <div class="st"><span>Live-verbinding met Homey</span><b id="s-live">…</b></div>
+    <div class="st"><span>Spotify</span><b id="s-spotify">…</b></div>
+    <div class="st"><span>Pagina's</span><b id="s-pages">…</b></div>
+    <div class="st"><span>Versie dashboard</span><b id="s-source">…</b></div>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend">Instellingen</legend>
+    <div class="homey-form-group">
+      <label class="homey-form-label" for="port">Poort</label>
+      <input class="homey-form-input" id="port" type="number" min="1025" max="65535" placeholder="8090">
+      <p class="hint">Alleen wijzigen als 8090 al door iets anders wordt gebruikt.</p>
+    </div>
+    <label class="homey-form-checkbox">
+      <input class="homey-form-checkbox-input" type="checkbox" id="auto">
+      <span class="homey-form-checkbox-checkmark"></span>
+      <span class="homey-form-checkbox-text">Nieuwste dashboard automatisch van GitHub halen</span>
+    </label>
+    <div class="row"><button class="homey-button-primary-full" id="save">Opslaan</button></div>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend">Beheer</legend>
+    <div class="row">
+      <button class="homey-button-secondary-full" id="upd">Nu bijwerken van GitHub</button>
+      <button class="homey-button-secondary-full" id="splogout">Spotify ontkoppelen</button>
+      <button class="homey-button-danger-full" id="reset">Indeling wissen</button>
+    </div>
+    <p class="hint">Indeling wissen: alle pagina's en tegels opnieuw laten indelen (op alle apparaten).</p>
+  </fieldset>
+
+  <script>
+    function onHomeyReady(Homey) {
+      var $ = function (id) { return document.getElementById(id); };
+      var lastAddr = '';
+      function show(s) {
+        s = s || {};
+        $('addr').textContent = s.address || 'Adres onbekend: gebruik het IP-adres van je Homey met :' + (s.port || 8090);
+        if (s.address && s.address !== lastAddr && window.qrcode) {
+          lastAddr = s.address;
+          var q = qrcode(0, 'M'); q.addData(s.address + '/'); q.make();
+          $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+        }
+        $('s-server').innerHTML = s.server === 'ok' ? '<span class="ok">draait op poort ' + s.port + '</span>' : '<span class="bad">' + (s.server || 'onbekend') + '</span>';
+        $('s-live').innerHTML = s.live ? '<span class="ok">ja</span>' : '<span class="bad">nee' + (s.liveErr ? ' (' + s.liveErr + ')' : '') + '</span> <small>— dashboard ververst dan elke 4 s</small>';
+        $('s-spotify').textContent = s.spotify || '…';
+        $('s-pages').textContent = s.pages && s.pages.length ? s.pages.join(', ') : 'nog geen (wordt automatisch ingedeeld)';
+        $('s-source').textContent = (s.source || '') + (s.version ? ' · app ' + s.version : '');
+      }
+      function load() { Homey.get('status', function (err, s) { if (!err) show(s); }); }
+      Homey.get('port', function (err, v) { $('port').value = v || ''; });
+      Homey.get('autoUpdate', function (err, v) { $('auto').checked = v !== false; });
+      Homey.on('settings.set', function (key) { if (key === 'status') load(); });
+      load();
+
+      function cmd(name, msg) { Homey.set('command', { do: name, t: Date.now() }, function (err) { if (err) return Homey.alert(err.message || err); Homey.alert(msg); }); }
+      $('open').onclick = function () { var a = $('addr').textContent; if (/^http/.test(a)) Homey.openURL(a); };
+      $('save').onclick = function () {
+        var p = parseInt($('port').value, 10);
+        if ($('port').value && (!(p > 1024 && p < 65536))) return Homey.alert('Kies een poort tussen 1025 en 65535');
+        Homey.set('port', p || null, function () {
+          Homey.set('autoUpdate', $('auto').checked, function () { Homey.alert('Opgeslagen'); });
+        });
+      };
+      $('upd').onclick = function () { cmd('update', 'Bijwerken gestart. Herlaad het dashboard op je tablet.'); };
+      $('splogout').onclick = function () { Homey.confirm('Spotify ontkoppelen op alle apparaten?', 'warning', function (e, ok) { if (ok) cmd('spotifyLogout', 'Spotify ontkoppeld'); }); };
+      $('reset').onclick = function () { Homey.confirm('Alle pagina\'s en tegels wissen? Het dashboard deelt daarna opnieuw automatisch in.', 'warning', function (e, ok) { if (ok) cmd('resetLayout', 'Indeling gewist. Herlaad het dashboard.'); }); };
+
+      Homey.ready();
+    }
+  </script>
+</body>
+</html>

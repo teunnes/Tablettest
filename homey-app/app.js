@@ -64,15 +64,61 @@ class TabletDashboard extends Homey.App {
     this.updateHtml();
     this.homey.setInterval(() => this.updateHtml(), 60 * 60e3);
 
-    const port = Number(this.homey.settings.get('port')) || DEFAULT_PORT;
-    this.server = http.createServer((req, res) => {
-      this.handle(req, res).catch(err => { this.error(err); this.json(res, 500, { error: err.message }); });
-    });
-    this.server.on('error', err => this.error('Webserver:', err.message));
-    this.server.listen(port, () => this.log(`Dashboard draait op poort ${port}`));
+    // IP-adres van de Homey in je thuisnetwerk (voor het adres in de instellingen)
+    this.ip = null;
+    try { this.ip = String(await this.homey.cloud.getLocalAddress()).split(':')[0]; } catch (err) { /* niet beschikbaar */ }
+    if (!this.ip) { try { this.ip = new URL(this.localUrl).hostname; } catch (err) { /* geen adres */ } }
+
+    this.startServer();
+    this.homey.settings.on('set', key => this.onSetting(key));
 
     this.homey.setInterval(() => this.broadcast(null), 25e3);   // houdt verbindingen open
     this.startRealtime().catch(err => { this.rtErr = err.message; this.error('Live:', err.message); });
+  }
+
+  startServer() {
+    if (this.server) { try { this.server.close(); } catch (err) { /* al dicht */ } }
+    for (const c of this.clients) { try { c.end(); } catch (err) { /* al dicht */ } }
+    this.clients.clear();
+    this.port = Number(this.homey.settings.get('port')) || DEFAULT_PORT;
+    this.serverErr = null;
+    this.server = http.createServer((req, res) => {
+      this.handle(req, res).catch(err => { this.error(err); this.json(res, 500, { error: err.message }); });
+    });
+    this.server.on('error', err => {
+      this.serverErr = err.code === 'EADDRINUSE' ? `poort ${this.port} is al in gebruik, kies een andere` : err.message;
+      this.error('Webserver:', err.message); this.updateStatus();
+    });
+    this.server.listen(this.port, () => { this.log(`Dashboard draait op poort ${this.port}`); this.updateStatus(); });
+  }
+
+  /* Wijzigingen vanuit de instellingenpagina in de Homey-app */
+  onSetting(key) {
+    if (key === 'status') return;
+    if (key === 'port') return this.startServer();
+    if (key === 'autoUpdate') { this.updateHtml(); return this.updateStatus(); }
+    if (key === 'command') {
+      const cmd = this.homey.settings.get('command') || {};
+      if (cmd.do === 'spotifyLogout') this.setSp({ refresh: null, access: null, expires: 0 });
+      if (cmd.do === 'resetLayout') { const st = this.store; delete st.dash; this.homey.settings.set('store', st); }
+      if (cmd.do === 'update') this.updateHtml();
+    }
+    if (key === 'spotify' || key === 'store' || key === 'command') this.updateStatus();
+  }
+
+  updateStatus() {
+    const sp = this.sp, st = this.store;
+    this.homey.settings.set('status', {
+      address: this.ip ? `http://${this.ip}:${this.port}` : null,
+      port: this.port,
+      server: this.serverErr || 'ok',
+      live: this.live, liveErr: this.rtErr,
+      spotify: sp.refresh ? 'gekoppeld' : sp.clientId ? 'nog niet ingelogd' : 'niet ingesteld',
+      pages: st.dash && Array.isArray(st.dash.pages) ? st.dash.pages.map(p => p.name) : [],
+      source: this.htmlSource || 'ingebouwd',
+      version: this.homey.manifest.version,
+      at: Date.now(),
+    });
   }
 
   async onUninit() {
@@ -88,13 +134,16 @@ class TabletDashboard extends Homey.App {
   accountsUrl() { return this.homey.settings.get('spotifyAccountsUrl') || 'https://accounts.spotify.com'; }
 
   async updateHtml() {
-    if (this.homey.settings.get('autoUpdate') === false) return;
+    if (this.homey.settings.get('autoUpdate') === false) {
+      this.html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8'); this.htmlSource = 'ingebouwd'; return;
+    }
     try {
       const url = (this.homey.settings.get('htmlUrl') || DEFAULT_REDIRECT) + 'index.html?t=' + Date.now();
       const r = await request(url);
       const t = r.body.toString('utf8');
-      if (r.status === 200 && t.includes('<html') && t.includes('window.HOMEY_APP')) this.html = t;
+      if (r.status === 200 && t.includes('<html') && t.includes('window.HOMEY_APP')) { this.html = t; this.htmlSource = 'GitHub (' + new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + ')'; }
     } catch (err) { this.log('Bijwerken van GitHub lukt niet, meegeleverde versie blijft:', err.message); }
+    if (this.port) this.updateStatus();
   }
 
   /* ---------- Webserver ---------- */
@@ -185,6 +234,7 @@ class TabletDashboard extends Homey.App {
     this.rtErr = err || null;
     if (this.live === v && !err) return;
     this.live = v; this.broadcast({ t: 'live', live: v, err: this.rtErr });
+    this.updateStatus();
   }
 
   async startRealtime() {
