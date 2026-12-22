@@ -1320,6 +1320,17 @@ async function homeyPoll() {
 const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence', 'timeline', 'gauge', 'text', 'waste'];
 const dev = id => HY.devices?.[id];
 const capv = (d, c) => d?.capabilitiesObj?.[c]?.value;
+/* Temperatuur bij de thermostaat: een losse sensor in dezelfde kamer gaat voor, die van IKEA als eerste.
+   Bewegingsmelders tellen niet mee, die worden warm van zichzelf. Meldt de sensor zich niet meer, dan geldt weer de thermostaat. */
+const SENSOR_OLD = 12 * 36e5, isIkea = d => /ikea|tradfri/i.test(d.driverId || d.driverUri || '');
+const roomSensors = th => th?.class !== 'thermostat' ? [] : Object.values(HY.devices || {})
+  .filter(d => d.class === 'sensor' && d.zone === th.zone && d.capabilitiesObj?.measure_temperature && !d.capabilitiesObj.alarm_motion)
+  .sort((a, b) => isIkea(b) - isIkea(a) || a.name.localeCompare(b.name));
+function roomTemp(th) {
+  const s = roomSensors(th).find(d => { const o = d.capabilitiesObj.measure_temperature;
+    return o.value != null && d.available !== false && !(o.lastUpdated && Date.now() - Date.parse(o.lastUpdated) > SENSOR_OLD); });
+  return { dev: s || th, sensor: !!s, v: capv(s || th, 'measure_temperature'), name: s ? (HY.zones?.[th.zone]?.name || '').trim() || 'binnen nu' : th?.available === false ? 'laatst bekend' : 'binnen nu' };
+}
 function zoneTree(zoneId) {
   const ids = new Set([zoneId]); let grew = true;
   while (grew) { grew = false; for (const z of Object.values(HY.zones || {})) if (z.parent && ids.has(z.parent) && !ids.has(z.id)) { ids.add(z.id); grew = true; } }
@@ -1406,7 +1417,7 @@ function deviceChanged(id) {
 function tileDeps(t) {
   if (t.when?.deviceId && t.when.deviceId !== t.deviceId) return [t.when.deviceId, ...tileDeps({ ...t, when: null })];
   if (t.type === 'house') return houseDevs(t).map(d => d.id);
-  if (t.deviceId) return [t.deviceId];
+  if (t.deviceId) return [t.deviceId, ...(t.cap ? [] : roomSensors(dev(t.deviceId)).map(d => d.id))];
   if (t.type === 'energy') return [(dev(t.meterId) || findMeter())?.id, (dev(t.solarId) || findSolar())?.id].filter(Boolean);
   if (t.type === 'solar') return [(dev(t.solarId) || findSolar())?.id].filter(Boolean);
   if (t.type === 'zone' && HY.zones) return zoneLights(t.zoneId).map(d => d.id);
@@ -1437,7 +1448,7 @@ function openDetail(t) {
   else return;
   renderSheet(true);
 }
-const sheetDeps = () => !state.sheet || ['weather', 'people', 'morning', 'alerts'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'vacuum' ? [state.sheet.id] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
+const sheetDeps = () => !state.sheet || ['weather', 'people', 'morning', 'alerts'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'vacuum' ? [state.sheet.id] : state.sheet.kind === 'device' ? [state.sheet.id, ...roomSensors(dev(state.sheet.id)).map(d => d.id)] : zoneLights(state.sheet.id).map(d => d.id);
 function pct(v) { return Math.round((v ?? 0) * 100); }
 function lightControls(d, compact) {
   const c = d.capabilitiesObj, on = !!c.onoff?.value;
@@ -1480,7 +1491,7 @@ function renderSheet(open) {
       <div class="lights">${units.map(d => row(d, false)).join('') || '<p class="muted">Geen lampen in deze zone.</p>'}</div>`;
   } else {
     const d = dev(s.id); if (!d) return closeModal();
-    const c = d.capabilitiesObj || {}, isLight = d.class === 'light' || d.virtualClass === 'light';
+    const c = d.capabilitiesObj || {}, isLight = d.class === 'light' || d.virtualClass === 'light', rt = roomTemp(d);
     let body = '';
     if (c.onoff) body += `<div class="big-toggle ${c.onoff.value ? 'on' : ''}" style="${lightColor(d) ? '--glow:' + lightColor(d) : ''}">
         <b>${c.onoff.value ? 'Aan' : 'Uit'}</b>
@@ -1488,7 +1499,7 @@ function renderSheet(open) {
     if (isLight) body += lightControls(d, false);
     if (c.target_temperature) {
       const tg = c.target_temperature.value;
-      body += `<div class="thermo-big"><div>${c.measure_temperature ? `<div class="muted">Nu</div><b>${fmtCap(d, 'measure_temperature')}</b>` : '<div class="muted">Ingesteld</div>'}</div>
+      body += `<div class="thermo-big"><div>${c.measure_temperature ? `<div class="muted">${rt.name === 'laatst bekend' ? 'Laatst bekend' : 'Nu'}</div><b>${fmtCap(rt.dev, 'measure_temperature')}</b>` : '<div class="muted">Ingesteld</div>'}</div>
         <div class="stepper"><button data-did="${d.id}" data-tstep="-0.5" aria-label="Lager">−</button><b>${tg != null ? Number(tg).toLocaleString('nl-NL') : '–'}°</b>
         <button data-did="${d.id}" data-tstep="0.5" aria-label="Hoger">+</button></div></div>`;
       if (c.measure_temperature && d.class === 'thermostat') body += boostHTML(d);
@@ -1502,9 +1513,9 @@ function renderSheet(open) {
       });
     if (rows.length) body += `<div class="caps">${rows.join('')}</div>`;
     const gc = s.cap && c[s.cap] ? s.cap : numericCaps(d).map(x => x.c).find(x => ['measure_power', 'measure_temperature', 'measure_pvf_power_now'].includes(x));
-    if (gc) { const ch = HY.charts['sheet:' + d.id + gc];
-      body += `<div class="sheet-chart"><div class="muted">${esc(c[gc].title || gc)} · laatste 24 uur</div>${ch?.values?.length > 1 ? `<div class="muted">${esc(chartPeaks(ch.values, d, gc))}</div>${chartLine(ch.values, gc)}` : `<div class="muted">${ch?.done ? 'Geen verloop bekend' : 'Laden…'}</div>`}</div>`;
-      if (!ch) loadSheetChart(d.id, gc); }
+    if (gc) { const gd = gc === 'measure_temperature' ? rt.dev : d, ch = HY.charts['sheet:' + gd.id + gc];
+      body += `<div class="sheet-chart"><div class="muted">${esc(c[gc].title || gc)} · laatste 24 uur</div>${ch?.values?.length > 1 ? `<div class="muted">${esc(chartPeaks(ch.values, gd, gc))}</div>${chartLine(ch.values, gc)}` : `<div class="muted">${ch?.done ? 'Geen verloop bekend' : 'Laden…'}</div>`}</div>`;
+      if (!ch) loadSheetChart(gd.id, gc, d.id); }
     html = `${sheetHead(`<span class="sh-ic">${devIcon(d)}</span>` + esc(d.name.trim()))}<p class="muted" style="margin:-6px 0 12px">${esc(HY.zones?.[d.zone]?.name || '')}</p>${body}`;
   }
   const key = s.kind + ':' + s.id, cur = $('#modal .sheet.detail');
@@ -1632,11 +1643,11 @@ async function boostStop(id, now) {
 }
 function boostCheck() { const b = boostLocal(); if (b && Date.now() >= b.until && HY.devices) boostStop(b.id, false); }
 
-async function loadSheetChart(id, cap) {
+async function loadSheetChart(id, cap, sheet = id) {
   const key = 'sheet:' + id + cap; HY.charts[key] = { values: [] };
   try { HY.charts[key] = { values: await insights(id, cap, 'last24Hours'), done: true }; }
   catch { HY.charts[key] = { values: [], done: true }; }
-  if (state.sheet?.id === id) renderSheet();
+  if (state.sheet?.id === sheet) renderSheet();
 }
 /* Schuifregelaars: tijdens schuiven max. 4x per seconde versturen, bij loslaten de eindwaarde. */
 const sendTimers = {};
@@ -2032,9 +2043,9 @@ const TILE = {
     if (kd && SMART[kd]) return SMART[kd](t, d, el);
     const icon = `<div class="corner">${devIcon(d, t.cap)}</div>`;
     if (d.capabilitiesObj?.target_temperature) {
-      const cur = capv(d, 'measure_temperature'), tgt = capv(d, 'target_temperature'), b = boostGet(d.id), nl = v => v != null ? Number(v).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '°' : '–';
+      const rt = roomTemp(d), cur = rt.v, tgt = capv(d, 'target_temperature'), b = boostGet(d.id), nl = v => v != null ? Number(v).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '°' : '–';
       return `<h3>${esc(t.label || (d.class === 'thermostat' ? 'Verwarming' : d.name))}</h3>
-        <div class="heat"${cur == null ? ' style="visibility:hidden"' : ''}><div class="big">${nl(cur)}</div><div class="sub2">${b ? 'warmer tot ' + new Date(b.until).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : 'binnen nu'}</div></div>
+        <div class="heat"${cur == null ? ' style="visibility:hidden"' : ''}><div class="big">${nl(cur)}</div><div class="sub2">${b ? 'warmer tot ' + new Date(b.until).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : esc(rt.name)}</div></div>
         <div class="stepper"><button data-tact="temp" data-delta="-0.5" data-tid="${t.id}" aria-label="Lager">−</button>
         <b>${nl(tgt)}</b><button data-tact="temp" data-delta="0.5" data-tid="${t.id}" aria-label="Hoger">+</button></div>`;
     }    if (d.capabilitiesObj?.onoff && !t.cap) {
@@ -2785,10 +2796,11 @@ document.addEventListener('click', e => {
 const BADGES = {
   in: { label: 'Binnentemperatuur', get() {
     const devs = Object.values(HY.devices || {});
-    const d = devs.find(x => x.capabilitiesObj?.target_temperature && x.capabilitiesObj?.measure_temperature)
+    const d = devs.find(x => x.class === 'thermostat' && x.capabilitiesObj?.measure_temperature)
+      || devs.find(x => x.capabilitiesObj?.target_temperature && x.capabilitiesObj?.measure_temperature && !/fridge|freezer/.test(x.class))
       || devs.find(x => x.capabilitiesObj?.measure_temperature && /woonkamer|living/i.test(HY.zones?.[x.zone]?.name || ''));
-    const v = d && capv(d, 'measure_temperature');
-    return v == null ? null : { icon: I.home, text: num(v) + '°', title: 'Binnen · ' + d.name, dev: d.id };
+    const rt = d && roomTemp(d), v = rt?.v;
+    return v == null ? null : { icon: I.home, text: num(v) + '°', title: 'Binnen · ' + rt.dev.name, dev: d.id };
   } },
   out: { label: 'Buitentemperatuur', get() {
     const c = weather.data?.current; if (!c) return null;
