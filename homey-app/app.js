@@ -121,6 +121,9 @@ class TabletDashboard extends Homey.App {
       if (cmd.do === 'pair') this.startPairing();
       if (cmd.do === 'unpair' && cmd.id) this.unpair(cmd.id);
       if (cmd.do === 'unpairAll') this.unpair(null);
+      if (cmd.do === 'key') { this.homey.settings.unset('command'); this.setKey(cmd.key).catch(err => this.error('API-sleutel:', err.message)); }   // de sleutel niet in de opdracht laten staan
+      if (cmd.do === 'keyTest') this.testKey().catch(err => this.error('API-sleutel:', err.message));
+      if (cmd.do === 'keyRemove') { this.homey.settings.unset('apiKey'); this.homey.settings.unset('apiKeyInfo'); }
     }
     if (key === 'spotify' || key === 'store' || key === 'command' || key === 'devices') this.updateStatus();
   }
@@ -139,6 +142,7 @@ class TabletDashboard extends Homey.App {
       pairing: this.pairing ? { code: this.pairing.code, until: this.pairing.until } : null,
       pairNote: this.pairNote || null,
       devices: this.devices.map(({ id, name, created, seen }) => ({ id, name, created, seen })),
+      key: { set: !!this.apiKey, ...(this.homey.settings.get('apiKeyInfo') || {}) },      // nooit de sleutel zelf
       at: Date.now(),
     });
   }
@@ -346,6 +350,7 @@ class TabletDashboard extends Homey.App {
       redirectUri: this.redirectUri(),
       pairing: true,               // andere apparaten hebben een koppelcode nodig
       notes: true,                 // een flow kan meldingen op de tijdlijn zetten
+      ownKey: !!this.apiKey,       // alleen óf er een eigen API-sleutel is
     };
     const inject = `<script>window.HOMEY_APP=${JSON.stringify(cfg).replace(/</g, '\\u003c')};</script>`;
     const html = this.html.replace(/<head>/i, () => '<head>' + inject);   // functie: tekens als $' in een tekstkaart blijven gewoon tekst
@@ -356,19 +361,72 @@ class TabletDashboard extends Homey.App {
   /* Doorgeven aan de lokale Homey Web API, met de sleutel van deze app. */
   async proxy(req, res, apiPath) {
     const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await readBody(req);
-    const r = await this.callHomey(req.method, apiPath, body);
+    let r = await this.callHomey(req.method, apiPath, body);
+    if ((r.status === 401 || r.status === 403) && this.apiKey) r = await this.withKey(req.method, apiPath, body) || r;
     res.writeHead(r.status, { 'Content-Type': r.headers['content-type'] || 'application/json', 'Cache-Control': 'no-store' });
     res.end(r.body);
   }
-  async callHomey(method, apiPath, body) {
+  async callHomey(method, apiPath, body, key) {
     const send = () => request(this.localUrl + apiPath, {
       method,
-      headers: { Authorization: 'Bearer ' + this.token, ...(body ? { 'Content-Type': 'application/json', 'Content-Length': body.length } : {}) },
+      headers: { Authorization: 'Bearer ' + (key || this.token), ...(body ? { 'Content-Type': 'application/json', 'Content-Length': body.length } : {}) },
       body,
     });
     let r = await send();
-    if (r.status === 401) { this.token = await this.homey.api.getOwnerApiToken(); r = await send(); }
+    if (r.status === 401 && !key) { this.token = await this.homey.api.getOwnerApiToken(); r = await send(); }
     return r;
+  }
+
+  /* ---------- Eigen API-sleutel ----------
+     Homey geeft apps geen recht om variabelen te wijzigen, flows en sferen te starten, aanwezigheid te zetten of de tijdlijn te lezen.
+     Met een sleutel die je zelf in Homey maakt mag dat wel. Die blijft in de app en geldt alleen voor wat hieronder staat. */
+  get apiKey() { return this.homey.settings.get('apiKey') || ''; }
+  async withKey(method, apiPath, body) {
+    const is = (m, re) => method === m && apiPath.match(re), use = b => this.callHomey(method, apiPath, b === undefined ? undefined : Buffer.from(JSON.stringify(b)), this.apiKey);
+    if (is('GET', /^\/api\/manager\/notifications\/notification\/?$/)) return use();
+    if (is('POST', /^\/api\/manager\/flow\/(flow|advancedflow)\/[\w-]+\/trigger$/) || is('POST', /^\/api\/manager\/moods\/mood\/[\w-]+\/set$/)) return use({});
+    let o = null; try { o = JSON.parse(String(body || '')); } catch (err) { /* geen geldige aanvraag */ }
+    if (!o || typeof o !== 'object') return null;
+    // Alleen de waarde: naam en soort van een variabele blijven zoals ze zijn.
+    if (is('PUT', /^\/api\/manager\/logic\/variable\/[\w-]+$/)) return ['boolean', 'number', 'string'].includes(typeof o.value) ? use({ value: o.value }) : null;
+    if (is('PUT', /^\/api\/manager\/presence\/[\w-]+\/(present|asleep)$/)) return typeof o.value === 'boolean' ? use({ value: o.value }) : null;
+    // Kaarten alleen van een stofzuiger (kamers kiezen, laten piepen), niet van bijvoorbeeld een berichtendienst.
+    const m = is('POST', /^\/api\/manager\/flow\/flowcardaction\/homey%3Adevice%3A([\w-]+)\/homey%3Adevice%3A([\w-]+)%3A[\w.-]+\/run$/i);
+    if (m && m[1] === m[2]) {
+      const r = await this.callHomey('GET', '/api/manager/devices/device/' + m[1]); let d = null; try { d = JSON.parse(r.body.toString('utf8')); } catch (err) { /* onbekend */ }
+      if (r.status === 200 && d && d.class === 'vacuumcleaner') return use({ args: o.args || {} });
+    }
+    return null;
+  }
+  async setKey(key) {
+    key = String(key || '').trim();
+    if (!/^[\w.:~+/=-]{20,2000}$/.test(key)) { this.homey.settings.set('apiKeyInfo', { error: 'Dit lijkt geen API-sleutel. Kopieer hem opnieuw uit Homey.', at: Date.now() }); return this.updateStatus(); }
+    this.homey.settings.set('apiKey', key);
+    const rights = await this.testKey();
+    if (Object.values(rights).includes('ok')) this.broadcast({ t: 'do', do: 'reload' });
+  }
+  /* Welke rechten heeft de sleutel? Elke proef gaat naar iets dat niet bestaat, dus er verandert niets.
+     De app zelf wordt geweigerd; wordt de sleutel dat niet, dan heeft hij het recht. Weigert Homey geen van beide, dan zegt de proef niets. */
+  async testKey() {
+    const key = this.apiKey, none = '00000000-0000-4000-8000-000000000000', dev = 'homey%3Adevice%3A' + none;
+    if (!key) return {};
+    const probes = {
+      variables: ['PUT', '/api/manager/logic/variable/' + none, { value: true }], flows: ['POST', `/api/manager/flow/flow/${none}/trigger`, {}], moods: ['POST', `/api/manager/moods/mood/${none}/set`, {}],
+      cards: ['POST', `/api/manager/flow/flowcardaction/${dev}/${dev}%3Aproef/run`, { args: {} }], presence: ['PUT', `/api/manager/presence/${none}/present`, { value: true }], notes: ['GET', '/api/manager/notifications/notification'],
+    };
+    const no = s => s === 401 || s === 403, rights = {}; let refused = 0, error = null;
+    await Promise.all(Object.entries(probes).map(async ([name, [method, p, b]]) => {
+      const body = b && Buffer.from(JSON.stringify(b));
+      try {
+        const [mine, own] = await Promise.all([this.callHomey(method, p, body, key), this.callHomey(method, p, body)]);
+        if (mine.status === 401) refused++;
+        rights[name] = no(mine.status) ? 'mist' : no(own.status) ? 'ok' : 'onduidelijk';
+      } catch (err) { rights[name] = 'onduidelijk'; error = 'Homey antwoordt niet: ' + err.message; }
+    }));
+    if (refused === Object.keys(probes).length) error = 'Homey kent deze sleutel niet. Kopieer hem opnieuw, of maak een nieuwe.';
+    if (this.apiKey === key) this.homey.settings.set('apiKeyInfo', { rights, error, at: Date.now() });
+    this.updateStatus();
+    return rights;
   }
 
   /* ---------- Thermostaat tijdelijk warmer: de app onthoudt het en zet hem terug, ook als de tablet uit staat ---------- */

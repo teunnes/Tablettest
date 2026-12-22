@@ -911,7 +911,7 @@ const artists = a => (a || []).map(x => x.name).join(', ');
 let toastTimer;
 function toast(msg, err = false) {
   const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', err); t.classList.remove('hidden');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), Math.max(3500, String(msg).length * 65));   // lange uitleg blijft langer staan
 }
 
 /* ---------- Auth (PKCE) ---------- */
@@ -1273,6 +1273,10 @@ const findTile = id => { for (const p of dash.pages) { const t = p.tiles.find(x 
 /* ---------- Homey Web API (lokaal, met API-sleutel) ---------- */
 const HY = { devices: null, zones: null, moods: null, flows: null, users: null, err: null, charts: {} };
 const homeyOn = () => !!APP || !!(LS.get('hBase') && LS.get('hKey'));
+/* Homey weigert een app sommige dingen; met een eigen API-sleutel in de Homey-app (vanaf 1.6.0) kan het wel. */
+const KEY_HELP = () => APP.ownKey ? 'je API-sleutel mist hier een recht voor. Kijk in de Homey-app bij de instellingen van Tablet Dashboard.'
+  : 'ownKey' in APP ? 'Homey staat dit alleen toe met een eigen API-sleutel. Die voeg je toe in de Homey-app, bij de instellingen van Tablet Dashboard.'
+  : 'Homey staat dit niet toe vanuit deze versie van de app. Werk Tablet Dashboard bij naar 1.6.0.';
 async function homey(path, { method = 'GET', body } = {}) {
   const url = APP ? '/homey/api' + path : LS.get('hBase').trim().replace(/\/+$/, '') + '/api' + path;
   let r;
@@ -1283,6 +1287,7 @@ async function homey(path, { method = 'GET', body } = {}) {
   } catch { throw new Error('Homey niet bereikbaar (adres klopt niet, of je zit niet op het thuisnetwerk)'); }
   if (!r.ok) {
     let m = r.statusText; try { const j = await r.json(); m = j.error_description || j.error || j.message || m; } catch {}
+    if (APP && (r.status === 403 || (r.status === 401 && /scope/i.test(m)))) throw Object.assign(new Error(KEY_HELP()), { status: r.status, refused: true });
     throw Object.assign(new Error(r.status === 401 || r.status === 403 ? 'Homey weigert de API-sleutel (' + m + ')' : 'Homey ' + r.status + ': ' + m), { status: r.status });
   }
   const t = await r.text(); return t ? JSON.parse(t) : null;
@@ -2564,15 +2569,19 @@ function wasteDue() {
   // Zonder Homey-variabele onthouden we de ophaaldag zelf: 's avonds afgevinkt geldt dan ook nog de volgende ochtend.
   const v = wasteVar(), pick = new Date(); if (when === 'morgen') pick.setDate(pick.getDate() + 1);
   const day = pick.toDateString();
-  return { items, when, day, names: [...new Set(items.map(w => w.name))].join(' + '), done: v ? !!v.value : LS.get('wasteDone') === day, varId: v?.id };
+  return { items, when, day, names: [...new Set(items.map(w => w.name))].join(' + '), done: !!v?.value || LS.get('wasteDone') === day, varId: v?.id, inHomey: !!v?.value };
 }
 async function wasteDone(val = true) {
   const due = wasteDue(); if (!due) return;
   try {
-    if (due.varId) { await homey(`/manager/logic/variable/${due.varId}`, { method: 'PUT', body: { value: val } }); VARS.list[due.varId].value = val; }
-    else if (val) LS.set('wasteDone', due.day); else LS.del('wasteDone');
+    if (due.varId && (val || due.inHomey)) { await homey(`/manager/logic/variable/${due.varId}`, { method: 'PUT', body: { value: val } }); VARS.list[due.varId].value = val; }
+    if (val && !due.varId) LS.set('wasteDone', due.day); else LS.del('wasteDone');
     toast(val ? `Afgevinkt: ${due.names} staat buiten` : 'Afvinken ongedaan gemaakt');
-  } catch (e) { toast('Afvinken lukt niet: ' + e.message, true); }
+  } catch (e) {
+    // Weigert Homey het, dan is het op dit scherm toch klaar. Homey weet het dan niet, dus een herinnering kan nog komen.
+    if (e.refused && val) { LS.set('wasteDone', due.day); toast('Alleen op dit scherm afgevinkt: ' + e.message, true); }
+    else toast('Afvinken lukt niet: ' + e.message, true);
+  }
   renderAlerts(); refreshTiles(t => t.type === 'waste');
 }
 function wasteDueHTML() {
@@ -3267,7 +3276,7 @@ async function tileTap(t) {
     }
     case 'mood':
       try { await homey(`/manager/moods/mood/${t.moodId}/set`, { method: 'POST' }); toast('Sfeer geactiveerd'); setTimeout(homeyPoll, 800); }
-      catch (e) { toast('Sfeer starten lukt niet: ' + e.message + '. Tip: gebruik een flow-tegel.', true); }
+      catch (e) { toast('Sfeer starten lukt niet: ' + e.message, true); }
       return;
     case 'flow': {
       const f = HY.flows?.find(x => x.id === t.flowId);
@@ -3984,7 +3993,7 @@ function renderSettings() {
       : 'Zet dit dashboard in één keer op een andere tablet of telefoon: scan een QR-code, of stuur jezelf een link.'}</p>
     <button class="btn" id="pair">${APP ? 'QR-code van het adres' : 'Koppelcode tonen'}</button>
     <p class="sub">Schermruimte voor het paneel: <b>${scr}</b>. ${wide() ? 'De vaste kolom staat links en de tegels passen op één scherm.' : 'Smal scherm: alles staat onder elkaar en je scrolt. Zet in Fully Kiosk de schaal lager voor de vaste kolom links.'}</p>
-    ${APP ? `<h3>Homey</h3><p class="sub">${ii('check')} Verbonden via de Homey-app <b>Tablet Dashboard</b>${APP.version ? ' (versie ' + esc(APP.version) + ')' : ''}. Geen API-sleutel nodig.
+    ${APP ? `<h3>Homey</h3><p class="sub">${ii('check')} Verbonden via de Homey-app <b>Tablet Dashboard</b>${APP.version ? ' (versie ' + esc(APP.version) + ')' : ''}. ${APP.ownKey ? 'Je eigen API-sleutel is actief.' : 'Afval afvinken en flows of sferen starten: ' + KEY_HELP()}
       Live: ${RT.live ? 'ja' : 'nee' + (RT.err ? ' (' + esc(RT.err) + ')' : '')}.</p><div class="hidden">` : ''}
     <h3>Homey</h3>
     <p class="sub">Maak in de Homey-app een sleutel: <b>Instellingen → API-sleutels → Nieuwe API-sleutel</b>. Geef hem rechten voor

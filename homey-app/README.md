@@ -4,7 +4,7 @@ Deze app zet het dashboard op je Homey. Open daarna op elke tablet of telefoon (
 
     http://<IP-adres-van-je-Homey>:8090
 
-Geen API-sleutel, geen Spotify-login per apparaat: alles staat centraal in de app.
+Geen API-sleutel nodig om te beginnen, geen Spotify-login per apparaat: alles staat centraal in de app.
 
 ## Installeren (eenmalig, op je Windows-pc)
 
@@ -50,6 +50,19 @@ Open het dashboard, tik op **Spotify koppelen**, vul je Client ID in en log in.
 De login gaat even via `https://teunnes.github.io/Tablettest/` (Spotify wil een https-adres)
 en komt dan terug op je Homey. Die Redirect URI staat al in je Spotify-app.
 Daarna hebben alle apparaten Spotify.
+
+## Eigen API-sleutel (als je meer wilt)
+
+Homey laat een app niet alles doen. Met een sleutel die je zelf maakt kan het dashboard ook:
+afval afvinken (een variabele wijzigen), flows en sferen starten, een stofzuiger per kamer sturen,
+aanwezigheid aanpassen en de meldingen van Homey lezen.
+
+1. Maak in Homey een sleutel bij **Instellingen → API-sleutels**. Geef alleen de rechten die je nodig hebt.
+2. Plak hem in de Homey-app bij de instellingen van **Tablet Dashboard → Eigen API-sleutel**.
+3. Je ziet daarna per onderdeel of de sleutel het mag. De test verandert niets in je huis.
+
+De sleutel blijft op je Homey. Tablets krijgen hem niet, en hij werkt alleen voor de onderdelen hierboven.
+Verwijder je hem hier, verwijder hem dan ook in Homey.
 
 ## Flowkaarten
 
