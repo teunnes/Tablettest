@@ -1771,10 +1771,9 @@ const MUS = { on: LS.get('musOn') === '1', known: false, last: 0, item: 0, touch
 const MUSIC_STAY = 5 * 60e3;       // na pauze nog vijf minuten groot
 const layKey = () => state.edit && state.editLay ? state.editLay : MUS.on ? 'aan' : 'uit';
 function shown(pg = curPage()) {
-  const own = t => !(t.bij && pg.tiles.some(x => x.type === 'spotify'));       // een knop die in de muziektegel staat
-  if (!pg.lay) return pg.tiles.filter(own);
+  if (!pg.lay) return pg.tiles;
   const by = new Map(pg.tiles.map(t => [t.id, t]));
-  return pg.lay[layKey()].map(([id]) => by.get(id)).filter(t => t && own(t));
+  return pg.lay[layKey()].map(([id]) => by.get(id)).filter(Boolean);
 }
 function musicWanted() {
   const p = state.player, now = Date.now(); if (!isLoggedIn()) return false;
@@ -2174,18 +2173,16 @@ async function loadChart(t, force = false) {
 setInterval(() => { if (state.view === 'home') curPage().tiles.filter(t => t.type === 'chart').forEach(t => loadChart(t)); }, 60e3);
 
 function spotifyHTML(t, el) {
-  const h = tileSize(t)[1], strip = h === 1, big = h >= 5, p = state.player, it = p?.item, pg = curPage();
+  const h = tileSize(t)[1], strip = h === 1, big = h >= 5, p = state.player, it = p?.item;
   el.classList.toggle('is-strip', strip); el.classList.toggle('is-big', big);
-  const own = pg.tiles.filter(x => x.type === 'button' && x.bij === 'muziek').slice(0, 2).map(x => `<button data-press="${x.id}">${esc(x.label || 'Knop')}</button>`).join('');
-  const ownIc = own.replace(/<button data-press="([^"]+)">([^<]*)/g, (m, id, l) => `<button data-press="${id}">${btnIcon(findTile(id) || {})}<span>${l}</span>`);
   const lists = n => quickLists(t).slice(0, n).map(l => `<button data-list="${esc(l.uri)}">${I.play}<span>${esc(l.name)}</span></button>`).join('');
-  const acts = `<div class="mz-act">${own}<button data-view="playlists">Afspeellijsten</button><button data-view="devices">Andere speaker</button></div>`;
+  const acts = `<div class="mz-act"><button data-view="playlists">Afspeellijsten</button><button data-view="devices">Andere speaker</button></div>`;
   const who = it && (it.type === 'episode' ? it.show?.name : artists(it.artists));
-  if (!isLoggedIn()) return strip ? `<div class="ms">${I.note}<span class="ms-t">Muziek</span><div class="ms-l"><button data-setup>Spotify koppelen</button>${own}</div></div>`
+  if (!isLoggedIn()) return strip ? `<div class="ms">${I.note}<span class="ms-t">Muziek</span><div class="ms-l"><button data-setup>Spotify koppelen</button></div></div>`
     : `<div class="ts-empty"><b>Spotify</b><span class="muted">Koppel je account om je muziek hier te bedienen.</span><div><button class="btn" data-setup>Koppelen</button></div></div>`;
   if (strip) return it && p.is_playing
-    ? `<div class="ms">${I.note}<span class="ms-t">${esc(it.name)}, ${esc(who)}</span><div class="ms-l"><button data-act="prev" aria-label="Vorige">${I.prev}</button><button data-act="toggle" aria-label="Pauze">${I.pause}</button><button data-act="next" aria-label="Volgende">${I.next}</button>${ownIc}</div></div>`
-    : `<div class="ms">${I.note}<span class="ms-t">Er speelt niets</span><div class="ms-l">${it ? `<button data-act="toggle">${I.play}<span>Verder met ${esc(it.name)}</span></button>` : ''}${lists(it ? 2 : 3)}${ownIc}</div></div>`;
+    ? `<div class="ms">${I.note}<span class="ms-t">${esc(it.name)}, ${esc(who)}</span><div class="ms-l"><button data-act="prev" aria-label="Vorige">${I.prev}</button><button data-act="toggle" aria-label="Pauze">${I.pause}</button><button data-act="next" aria-label="Volgende">${I.next}</button></div></div>`
+    : `<div class="ms">${I.note}<span class="ms-t">Er speelt niets</span><div class="ms-l">${it ? `<button data-act="toggle">${I.play}<span>Verder met ${esc(it.name)}</span></button>` : ''}${lists(it ? 2 : 3)}</div></div>`;
   if (!it) return big ? `<div class="mz"><h3>Er speelt niets</h3><div class="ms-l" style="flex-direction:column;align-items:flex-start">${lists(3)}</div>${acts}</div>`
     : `<div class="ts-empty"><b>Er speelt niets</b><div class="ms-l">${lists(2)}</div></div>`;
   if (big) {
@@ -2701,10 +2698,10 @@ function renderAlertSheet(open) {
   if (cur) { if (cur._html !== html) { cur.innerHTML = html; cur._html = html; } return; }
   openModal(html); const sh = $('#modal .sheet'); sh.classList.add('alsheet'); sh._html = html;
 }
-async function pressButton(t, btn) {
+async function pressButton(t) {
   if (!t) return;
   if (!APP) return toast('Een knop-tegel werkt alleen als je het dashboard via de Homey-app opent', true);
-  const el = btn || document.querySelector(`[data-tid="${t.id}"]`); el?.classList.add('pressed'); setTimeout(() => el?.classList.remove('pressed'), btn ? 1500 : 400);
+  const el = document.querySelector(`[data-tid="${t.id}"]`); el?.classList.add('pressed'); setTimeout(() => el?.classList.remove('pressed'), 400);
   try { const r = await appPost('/flow/button', { id: t.id }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); toast(`${t.label || 'Knop'}: flow gestart`); }
   catch (e) { toast('Knop werkt niet: ' + e.message, true); }
 }
@@ -3299,7 +3296,7 @@ function openPicker() {
   const opt = (k, b, s) => `<button class="opt" data-pick="${k}"><b>${b}</b><span>${s}</span></button>`, pg = curPage(), here = new Set(shown(pg).map(t => t.id));
   const other = pg.lay ? pg.tiles.filter(t => !here.has(t.id)) : [];
   openModal(`${sheetHead('Tegel toevoegen')}
-    ${other.length ? `<div class="grp">Staat al in de andere indeling</div><div class="opt-grid">${other.map(t => opt('lay:' + t.id, esc(tileName(t)), t.bij ? 'Staat nu in de muziektegel' : 'Ook hier tonen')).join('')}</div>` : ''}
+    ${other.length ? `<div class="grp">Staat al in de andere indeling</div><div class="opt-grid">${other.map(t => opt('lay:' + t.id, esc(tileName(t)), 'Ook hier tonen')).join('')}</div>` : ''}
     <div class="grp">Algemeen</div><div class="opt-grid">
       ${opt('clock', ii('clock') + ' Klok', 'Tijd en datum')}${opt('weather', ii('part') + ' Weer', 'Nu + 3 dagen')}
       ${opt('heading', ii('head') + ' Kop', 'Titel boven een groep tegels')}${opt('text', ii('text') + ' Tekstkaart', 'Eigen tekst, met Homey-variabelen')}</div>
@@ -3324,7 +3321,7 @@ async function pick(k) {
   if (k === 'menu') return openPicker();
   if (k.startsWith('lay:')) {
     const pg = curPage(), t = pg.tiles.find(x => x.id === k.slice(4)); if (!t) return closeModal();
-    delete t.bij; pg.lay[layKey()].push([t.id, pg.lay[layKey() === 'aan' ? 'uit' : 'aan'].find(x => x[0] === t.id)?.[1] || t.g || NEW_SIZE[t.type] || '4x3']); saveDash(); closeModal(); return renderHome();
+    pg.lay[layKey()].push([t.id, pg.lay[layKey() === 'aan' ? 'uit' : 'aan'].find(x => x[0] === t.id)?.[1] || t.g || NEW_SIZE[t.type] || '4x3']); saveDash(); closeModal(); return renderHome();
   }
   if (['clock', 'weather', 'spotify', 'speaker'].includes(k)) return addTile({ type: k });
   if (k === 'heading') { const n = prompt('Tekst van de kop (bijvoorbeeld Woonkamer of Energie):', ''); if (!n) return; closeModal(); return addTile({ type: 'heading', text: n.trim(), size: '1x1' }); }
@@ -3407,14 +3404,9 @@ function checkList(title, groups) {
 }
 async function musicConfig(t) {
   if (isLoggedIn()) await loadLists(true);
-  const pg = curPage(), chosen = () => t.lists || [];
+  const chosen = () => t.lists || [];
   const lists = [{ uri: 'liked', name: 'Liked Songs' }, ...chosen().filter(l => l.uri !== 'liked' && !LISTS.items.some(x => x.uri === l.uri)), ...LISTS.items];
   checkList('Muziektegel', [
-    ['Knoppen in deze tegel (hooguit 2)', pg.tiles.filter(x => x.type === 'button').map(x => ({ label: x.label || 'Knop', on: x.bij === 'muziek', set(on, cb) {
-      if (on && pg.tiles.filter(y => y.bij === 'muziek').length >= 2) { cb.checked = false; return toast('Er passen twee knoppen in de muziektegel', true); }
-      if (on) x.bij = 'muziek'; else delete x.bij;
-      if (pg.lay) ['aan', 'uit'].forEach(k => { pg.lay[k] = pg.lay[k].filter(y => y[0] !== x.id); if (!on) pg.lay[k].push([x.id, x.g || NEW_SIZE.button]); });
-    } }))],
     ['Afspeellijsten als er niets speelt (hooguit 3; niets gekozen = je eerste drie)', lists.map(l => ({ label: l.name, on: chosen().some(x => x.uri === l.uri), set(on, cb) {
       if (on && chosen().length >= 3) { cb.checked = false; return toast('Er passen drie afspeellijsten in de strook', true); }
       t.lists = on ? [...chosen(), l] : chosen().filter(x => x.uri !== l.uri);
@@ -3539,7 +3531,6 @@ function composeHome(pg) {
   const heat = take(t => t.type === 'device' && !t.cap && !!dev(t.deviceId)?.capabilitiesObj?.target_temperature, th && { type: 'device', deviceId: th.id });
   const power = findMeter() ? take(t => t.type === 'energy', { type: 'energy' }) : null, sun = findSolar() ? take(t => t.type === 'solar', { type: 'solar' }) : null;
   const log = take(t => t.type === 'timeline', { type: 'timeline' });
-  rest.filter(t => t.type === 'button').slice(0, 2).forEach(t => { t.bij = 'muziek'; tiles.push(rest.splice(rest.indexOf(t), 1)[0]); });
   const lists = rest.filter(t => t.type === 'playlist' && t.uri).slice(0, 3).map(t => ({ uri: t.uri, name: t.name })); if (lists.length && !music.lists) music.lists = lists;
   const cal = rest.find(t => t.type === 'waste' && t.calendar); if (cal && !dash.wasteCal) dash.wasteCal = cal.calendar;
   const fill = (list, h) => list.slice(0, 3).map((t, i, a) => [t.id, `${12 / a.length}x${h}`]);
@@ -3573,7 +3564,13 @@ function sizeChores(tiles) {
   top.forEach(t => { t.g = `${12 / Math.min(4, top.length)}x4`; }); low.forEach((t, i) => { t.g = `${wl[i] || 4}x5`; });
   return [...top, ...low, ...tiles.filter(t => !top.includes(t) && !low.includes(t))];
 }
+/* Knoppen stonden vroeger in de muziektegel. Dat hoort niet bij elkaar: ze gaan één keer uit de indeling. */
+function dropMusicButtons() {
+  if (state.edit || DRAG.active || !dash.pages.some(p => p.tiles.some(t => t.bij))) return;
+  dash.pages.forEach(p => { p.tiles = p.tiles.filter(t => !t.bij); }); saveDash(); renderIfHome();
+}
 function newLayout() {
+  dropMusicButtons();
   if (dash.v === 2 || !HY.devices || !HY.zones || state.edit || DRAG.active) return;
   const had = dash.pages.some(p => p.tiles.some(t => t.type !== 'spotify' && t.type !== 'weather')), old = structuredClone(dash.pages);
   const left = composeHome(dash.pages[0]); let huis = dash.pages.slice(1).find(p => /^huis$/i.test(p.name.trim()));
@@ -4102,7 +4099,6 @@ document.addEventListener('click', async e => {
     if (b.dataset.dash) return dashAction(b.dataset.dash);
     if (b.dataset.list) { b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 3000); return await quickPlay(b.dataset.list); }
     if (b.dataset.lay) { state.editLay = b.dataset.lay; return renderHome(); }
-    if (b.dataset.press) return pressButton(findTile(b.dataset.press), b);
     if (b.dataset.hhact) return houseAction(b);
     if (b.dataset.lmood) return setMood(b.dataset.lmood);
     if (b.hasAttribute('data-lamps')) return openDetail({ type: 'zone', zoneId: homeZone()?.id });
