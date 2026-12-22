@@ -988,15 +988,17 @@ async function api(path, { method = 'GET', body, quiet = false } = {}) {
     method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined });
   if (r.status === 401 && !api.retry) { LS.del('expires'); appTok = null; api.retry = true; try { return await api(path, { method, body, quiet }); } finally { api.retry = false; } }
+  if (method !== 'GET') api.note = String(r.status);
   if (r.status === 204 || r.status === 202) return null;
-  const text = await r.text();
-  const j = text ? JSON.parse(text) : null;
+  const text = await r.text(); let j = null;
+  // Op bedienen (volgende, pauze…) stuurt Spotify soms losse tekens terug in plaats van JSON, terwijl het wel gelukt is.
+  if (text) try { j = JSON.parse(text); } catch { if (method !== 'GET') api.note += ', geen JSON'; else if (r.ok) throw new Error('Spotify gaf een onleesbaar antwoord'); }
   if (!r.ok) {
     const msg = j?.error?.message || r.statusText;
     const nice = r.status === 404 && /device/i.test(msg) ? 'Geen actieve speaker. Kies er een bij Speakers.'
       : r.status === 403 ? 'Spotify staat dit niet toe (' + msg + ')' : msg;
     if (!quiet) toast(nice, true);
-    throw new Error(nice);
+    throw Object.assign(new Error(nice), { status: r.status });
   }
   return j;
 }
@@ -1014,36 +1016,51 @@ async function activeDeviceId() {
   return pick.id;
 }
 /* Na een actie even de (verouderde) antwoorden van Spotify negeren, zodat knoppen niet terugspringen */
-const hold = { until: 0, volUntil: 0, vol: null, old: new Set(), dir: '', skipAt: 0, skipUntil: 0, skipPos: 0 };
-/* Na volgende of vorige meldt Spotify soms nog seconden lang het oude nummer, of om en om het oude en het nieuwe.
-   De nummers waar je net vandaan komt (hold.old) tellen daarom een tijdje niet mee. */
-const SKIP_WAIT = 8000;
-const skipReset = () => { hold.skipUntil = 0; hold.old.clear(); };
+const hold = { until: 0, volUntil: 0, vol: null, old: [], dir: '', skipAt: 0, skipUntil: 0, skipPos: 0 };
+/* Na volgende of vorige meldt Spotify soms nog seconden lang het oude nummer: met de teller op nul, onder een ander id,
+   of om en om met het nieuwe. De nummers waar je net vandaan komt (hold.old) tellen daarom niet mee tot het nieuwe er is. */
+const SKIP_WAIT = 20e3, SKIP_AFTER = 8000;
+const trackKey = x => ((x?.name || '') + '|' + (x?.artists?.[0]?.name || x?.show?.name || '')).toLowerCase();
+const sameTrack = (a, b) => !!a && !!b && (a.id === b.id || trackKey(a) === trackKey(b));
+const skipReset = () => { hold.skipUntil = 0; hold.old = []; };
 function staleAfterSkip(fresh, asked) {
-  if (Date.now() >= hold.skipUntil) return false;
+  const now = Date.now(), since = now - hold.skipAt; if (now >= hold.skipUntil) return false;
   if (asked < hold.skipAt || !fresh?.item) return true;                       // gevraagd voor de klik, of heel even geen nummer
-  return hold.old.has(fresh.item.id) && fresh.progress_ms + 1500 >= hold.skipPos;     // hetzelfde nummer dat opnieuw begint, mag wel
+  if (!hold.old.some(x => sameTrack(x, fresh.item))) return false;
+  // Echt opnieuw begonnen (vorige aan het begin, of een lijst van een nummer)? Pas geloven als Spotify de tijd heeft gehad.
+  return !(since > (hold.dir === 'next' ? 12e3 : 1500) && fresh.progress_ms < since + 2000 && fresh.progress_ms < hold.skipPos + since - 3000);
 }
+/* Wat Spotify de laatste keer na volgende of vorige antwoordde; te zien bij Instellingen */
+const spotLog = []; let spotAt = 0;
+function spotNote(text) { if (Date.now() - spotAt > 40e3) return; spotLog.push(((Date.now() - spotAt) / 1000).toFixed(1).replace('.', ',') + ' s  ' + text); if (spotLog.length > 40) spotLog.shift(); }
 function holdFor(ms) { hold.until = Math.max(hold.until, Date.now() + ms); clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms + 100); }
 let skipChain = Promise.resolve();
 function skip(dir) {
   const p = state.player; if (!p?.item) return;
   navigator.vibrate?.(8);
-  const at = Date.now(); if (at >= hold.skipUntil || dir !== hold.dir) hold.old.clear();
-  hold.old.add(p.item.id); hold.dir = dir; hold.skipPos = currentPos(); hold.skipAt = at; hold.skipUntil = at + SKIP_WAIT;
-  if (dir === 'next' && state.queue?.length) { p.item = state.queue.shift(); hold.old.delete(p.item.id); }
+  const at = Date.now(), from = p.item; if (at >= hold.skipUntil || dir !== hold.dir) hold.old = [];
+  if (at - spotAt > 15e3) { spotLog.length = 0; spotAt = at; }
+  hold.old.push(from); hold.dir = dir; hold.skipPos = currentPos(); hold.skipAt = at; hold.skipUntil = at + SKIP_WAIT;
+  if (dir === 'next' && state.queue?.length) { p.item = state.queue.shift(); hold.old = hold.old.filter(x => !sameTrack(x, p.item)); }
   else document.querySelectorAll('.t-spotify, #mini, .player').forEach(el => el.classList.add('loading'));
+  spotNote(`tik op ${dir === 'next' ? 'volgende' : 'vorige'} bij "${from.name}"${p.item !== from ? `, verwacht "${p.item.name}"` : ', volgende nog onbekend'}`);
   p.progress_ms = 0; lastPoll = Date.now(); p.is_playing = true;
   updateLive(); clearTimeout(pollTimer); pollTimer = setTimeout(poll, 700);
   skipChain = skipChain.then(() => api('/me/player/' + dir, { method: 'POST' }))
-    .then(() => { if (hold.skipAt === at && hold.skipUntil) hold.skipUntil = Math.max(hold.skipUntil, Date.now() + SKIP_WAIT); }).catch(() => { skipReset(); poll(); });
+    .then(() => spotNote('Spotify: ' + api.note)).catch(e => {
+      spotNote('Spotify: fout ' + (e.status || '') + ' ' + e.message);
+      if ([401, 403, 404].includes(e.status)) { skipReset(); poll(); }                       // zeker mislukt: terug naar wat er speelt
+      else if (hold.skipAt === at) hold.skipUntil = Math.min(hold.skipUntil, Date.now() + SKIP_AFTER);      // storing: het kan toch gelukt zijn
+    });
   return skipChain;
 }
 async function loadQueue() {
   try {
-    const q = await api('/me/player/queue', { quiet: true }), list = q?.queue || [], cur = state.player?.item?.id;
+    const q = await api('/me/player/queue', { quiet: true }), cur = state.player?.item; let list = q?.queue || [];
     // loopt de wachtrij achter, dan staat het huidige nummer er nog in: alles tot en met dat nummer is al geweest
-    state.queue = list.slice(q?.currently_playing?.id === cur ? 0 : list.findIndex(x => x.id === cur) + 1).slice(0, 5);
+    if (!sameTrack(q?.currently_playing, cur)) list = list.slice(list.findIndex(x => sameTrack(x, cur)) + 1);
+    while (list.length && sameTrack(list[0], cur)) list = list.slice(1);
+    state.queue = list.slice(0, 5);
   } catch { state.queue = []; }
 }
 async function playContext(body) {
@@ -1128,7 +1145,10 @@ async function poll() {
     const now = Date.now();
     if (asked < pollSeen) return;                    // een later verzoek was eerder klaar
     if (now < hold.until) return again(hold.until - now + 100);
-    if (staleAfterSkip(fresh, asked)) return again(now - hold.skipAt < 3000 ? 600 : 1200);
+    const stale = staleAfterSkip(fresh, asked);
+    spotNote(`speler: ${fresh?.item ? `"${fresh.item.name}" op ${fmt(fresh.progress_ms || 0)}` : 'geen nummer'}${stale ? ', oud, overgeslagen' : ''}`);
+    if (stale) return again(now - hold.skipAt < 3000 ? 600 : 1200);
+    if (now < hold.skipUntil) { hold.skipUntil = Math.min(hold.skipUntil, now + SKIP_AFTER); next = 1500; }      // het nieuwe nummer is er; nog even opletten
     pollSeen = asked;
     document.querySelectorAll('.loading').forEach(el => el.classList.remove('loading'));
     if (now < hold.volUntil && fresh?.device) fresh.device.volume_percent = hold.vol;
@@ -3921,6 +3941,7 @@ function renderSettings() {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div><label for="wxa">Breedtegraad</label><input id="wxa" value="${esc(pl.lat)}" inputmode="decimal"></div>
       <div><label for="wxo">Lengtegraad</label><input id="wxo" value="${esc(pl.lon)}" inputmode="decimal"></div></div>
+    ${spotLog.length ? `<details style="margin-top:14px"><summary>Spotify-logboek van de laatste keer volgende of vorige</summary><pre style="white-space:pre-wrap;font-size:.9375rem;line-height:1.5">${esc(spotLog.join('\n'))}</pre></details>` : ''}
     <h3>Nachtmodus en klokscherm</h3>
     <label class="chk"><input type="checkbox" id="non" ${LS.get('nightOn') !== 'off' ? 'checked' : ''}> Nachtmodus: donker en gedimd dashboard</label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
