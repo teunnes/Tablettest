@@ -689,6 +689,7 @@
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01ms !important; } }
 
   /* Icoontjes in lopende tekst en in knoppen */
+  .sh-ic { display: inline-block; width: 1.625rem; height: 1.625rem; margin-right: .625rem; vertical-align: -.375rem; color: var(--sub); } .sh-ic svg { display: block; width: 100%; height: 100%; }
   svg.ii { width: 1.25em; height: 1.25em; flex: none; vertical-align: -.25em; }
   .chip-x, .sheet .close { display: grid; place-items: center; padding: 0; } .sheet .close { width: 2.75rem; height: 2.75rem; }
   .btn svg.ii, .pp-btns svg.ii { margin-right: .25rem; } .chip-main svg.ii { margin-right: .25rem; } .opt b svg.ii { margin-right: .375rem; color: var(--sub); }
@@ -823,6 +824,12 @@ const I = (() => {
     bell: li('M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15l1.5-2zM10 21h4'),
     door: li('M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17M14.5 12.2h.01'),
     lock: li('<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14.5v2"/>'),
+    switch: li('<rect x="5" y="3" width="14" height="18" rx="2.5"/><rect x="9" y="7.5" width="6" height="9" rx="1"/><path d="M9 12h6"/>'),
+    blinds: li('M3.5 4h17M5.5 4v16.5h13V4M5.5 7.5h13M5.5 11h13M5.5 14.5h13M12 14.5v3'),
+    camera: li('<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10.8l5-2.8v8l-5-2.8"/>'),
+    smoke: li('M4 9.5a8 8 0 0 1 16 0V11H4V9.5zM7 11v2.5h10V11M9 17.5c.8.8.8 2.2 0 3M12 17.5c.8.8.8 2.2 0 3M15 17.5c.8.8.8 2.2 0 3'),
+    calendar: li('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+    chat: li('M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9.5A1.5 1.5 0 0 1 19 17h-6.5L8 21v-4H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5z'),
     // mensen en huis
     home: li('M3.5 11.5L12 4l8.5 7.5M5.5 10v9A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-9M10 20.5v-5.5h4v5.5'),
     man: li('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-3.8 4-5.5 7.5-5.5s6.7 1.7 7.5 5.5"/>'),
@@ -1466,7 +1473,7 @@ function renderSheet(open) {
         ${member ? '' : lightControls(d, true)}
         ${mem.length ? `<details class="members"><summary>Losse lampen (${mem.length})</summary>${mem.map(m => row(m, true)).join('')}</details>` : ''}</div>`; };
     const moods = z?.parent ? [] : Object.values(HY.moods || {}).slice(0, 6);      // het hele huis: dan ook de sferen
-    html = `${sheetHead(esc(z?.parent ? z.name : 'Alle lampen'))}<p class="muted" style="margin:-6px 0 12px">${on} van ${units.length} aan</p>
+    html = `${sheetHead(`<span class="sh-ic">${I.bulb}</span>` + esc(z?.parent ? z.name : 'Alle lampen'))}<p class="muted" style="margin:-6px 0 12px">${on} van ${units.length} aan</p>
       ${moods.length ? `<div class="lmoods" style="margin-bottom:14px">${moods.map(m => `<button data-lmood="${m.id}">${I.sparkle}${esc(m.name)}</button>`).join('')}</div>` : ''}
       <div style="display:flex;gap:10px;margin-bottom:14px"><button class="btn" data-zone-all="1" data-zid="${s.id}">Alles aan</button>
       <button class="btn ghost" data-zone-all="0" data-zid="${s.id}">Alles uit</button></div>
@@ -1476,12 +1483,12 @@ function renderSheet(open) {
     const c = d.capabilitiesObj || {}, isLight = d.class === 'light' || d.virtualClass === 'light';
     let body = '';
     if (c.onoff) body += `<div class="big-toggle ${c.onoff.value ? 'on' : ''}" style="${lightColor(d) ? '--glow:' + lightColor(d) : ''}">
-        <span>${devIcon(d)}</span><b>${c.onoff.value ? 'Aan' : 'Uit'}</b>
+        <b>${c.onoff.value ? 'Aan' : 'Uit'}</b>
         <button class="switch ${c.onoff.value ? 'on' : ''}" data-did="${d.id}" data-toggle aria-label="Aan/uit"></button></div>`;
     if (isLight) body += lightControls(d, false);
     if (c.target_temperature) {
       const tg = c.target_temperature.value;
-      body += `<div class="thermo-big"><div><div class="muted">Nu</div><b>${fmtCap(d, 'measure_temperature')}</b></div>
+      body += `<div class="thermo-big"><div>${c.measure_temperature ? `<div class="muted">Nu</div><b>${fmtCap(d, 'measure_temperature')}</b>` : '<div class="muted">Ingesteld</div>'}</div>
         <div class="stepper"><button data-did="${d.id}" data-tstep="-0.5" aria-label="Lager">−</button><b>${tg != null ? Number(tg).toLocaleString('nl-NL') : '–'}°</b>
         <button data-did="${d.id}" data-tstep="0.5" aria-label="Hoger">+</button></div></div>`;
       if (c.measure_temperature && d.class === 'thermostat') body += boostHTML(d);
@@ -1498,7 +1505,7 @@ function renderSheet(open) {
     if (gc) { const ch = HY.charts['sheet:' + d.id + gc];
       body += `<div class="sheet-chart"><div class="muted">${esc(c[gc].title || gc)} · laatste 24 uur</div>${ch?.values?.length > 1 ? `<div class="muted">${esc(chartPeaks(ch.values, d, gc))}</div>${chartLine(ch.values, gc)}` : `<div class="muted">${ch?.done ? 'Geen verloop bekend' : 'Laden…'}</div>`}</div>`;
       if (!ch) loadSheetChart(d.id, gc); }
-    html = `${sheetHead(esc(d.name.trim()))}<p class="muted" style="margin:-6px 0 12px">${esc(HY.zones?.[d.zone]?.name || '')}</p>${body}`;
+    html = `${sheetHead(`<span class="sh-ic">${devIcon(d)}</span>` + esc(d.name.trim()))}<p class="muted" style="margin:-6px 0 12px">${esc(HY.zones?.[d.zone]?.name || '')}</p>${body}`;
   }
   const key = s.kind + ':' + s.id, cur = $('#modal .sheet.detail');
   if (cur && cur.dataset.key === key) {
@@ -1680,19 +1687,21 @@ document.addEventListener('click', e => { if (lp?.fired) { e.stopImmediatePropag
 document.addEventListener('contextmenu', e => { if (e.target.closest('.tile2[data-tid]')) e.preventDefault(); });
 
 /* Waarde-weergave voor Homey-capabilities */
-const CAP_PRIORITY = ['measure_power', 'measure_temperature', 'meter_power', 'measure_humidity', 'measure_battery', 'measure_luminance', 'measure_co2', 'measure_pvf_power_now', 'dim', 'onoff'];
+const CAP_PRIORITY = ['measure_power', 'measure_temperature', 'meter_power', 'measure_humidity', 'alarm_contact', 'alarm_motion', 'alarm_smoke', 'alarm_water', 'presence', 'measure_battery', 'measure_luminance', 'measure_co2', 'measure_pvf_power_now', 'dim', 'onoff'];
 function mainCap(d, pref) {
   const caps = d?.capabilitiesObj || {};
   if (pref && caps[pref]) return pref;
   for (const c of CAP_PRIORITY) if (caps[c]) return c;
   return Object.keys(caps).find(c => typeof caps[c].value === 'number') || Object.keys(caps)[0];
 }
+/* Ja/nee-metingen in gewone woorden */
+const BOOL_TEXT = { alarm_contact: ['Open', 'Dicht'], alarm_motion: ['Beweging', 'Rustig'], alarm_smoke: ['Rook', 'Veilig'], alarm_water: ['Lekkage', 'Droog'], presence: ['Thuis', 'Weg'] };
 function fmtCap(d, c) {
   const o = d?.capabilitiesObj?.[c]; if (!o) return '–';
   const v = o.value;
   if (v == null) return '–';
-  if (typeof v === 'boolean') return v ? 'Aan' : 'Uit';
-  if (c === 'dim') return Math.round(v * 100) + '%';
+  if (typeof v === 'boolean') return (BOOL_TEXT[c] || ['Aan', 'Uit'])[v ? 0 : 1];
+  if (['dim', 'volume_set', 'windowcoverings_set'].includes(c)) return Math.round(v * 100) + '%';
   if (typeof v === 'number') {
     const dec = Math.abs(v) >= 100 ? 0 : (o.decimals ?? 1);
     const n = Number(v.toFixed(Math.min(dec, 2))).toLocaleString('nl-NL');
@@ -1701,19 +1710,35 @@ function fmtCap(d, c) {
   return String(v);
 }
 const numericCaps = d => Object.entries(d?.capabilitiesObj || {}).filter(([, o]) => typeof o.value === 'number').map(([c, o]) => ({ c, title: o.title || c }));
-const CLASS_ICON = { light: 'bulb', socket: 'plug', thermostat: 'thermo', coffeemachine: 'cup', fan: 'fan', speaker: 'speaker', amplifier: 'speaker', tv: 'tv', fridge: 'fridge', fridge_and_freezer: 'fridge', freezer: 'fridge', washer: 'washer', washer_and_dryer: 'washer',
-  dryer: 'dryer', dishwasher: 'dish', vacuumcleaner: 'vacuum', doorbell: 'bell', homealarm: 'shield', lock: 'lock', button: 'button', remote: 'button', garagedoor: 'car', heater: 'flame', kettle: 'cup' };
-const CAP_ICON = [[/temperature/, 'thermo'], [/humidity|water|rain/, 'drop'], [/battery/, 'battery'], [/gas/, 'flame'], [/power|current|voltage|energy/, 'bolt'], [/contact/, 'door'], [/motion|presence/, 'walk'], [/luminance/, 'sun'], [/volume/, 'vol'], [/dim|light/, 'bulb']];
-/* Een gekozen meting bepaalt het icoontje, anders het soort apparaat, anders de belangrijkste meting */
+const CLASS_ICON = { light: 'bulb', socket: 'plug', relay: 'plug', thermostat: 'thermo', radiator: 'flame', heater: 'flame', boiler: 'flame', heatpump: 'fan', airconditioning: 'fan', airpurifier: 'fan', fan: 'fan', hood: 'fan',
+  humidifier: 'drop', dehumidifier: 'drop', sprinkler: 'drop', faucet: 'drop', coffeemachine: 'cup', kettle: 'cup', oven: 'flame', microwave: 'flame', cooktop: 'flame', airfryer: 'flame', fridge: 'fridge', fridge_and_freezer: 'fridge', freezer: 'fridge',
+  washer: 'washer', washer_and_dryer: 'washer', dryer: 'dryer', dishwasher: 'dish', vacuumcleaner: 'vacuum', mop: 'vacuum', speaker: 'speaker', amplifier: 'speaker', tv: 'tv', mediaplayer: 'tv', settopbox: 'tv', gameconsole: 'tv',
+  doorbell: 'bell', homealarm: 'shield', siren: 'alarm', lock: 'lock', camera: 'camera', garagedoor: 'car', car: 'car', evcharger: 'bolt', battery: 'battery', solarpanel: 'sun', button: 'switch', remote: 'switch',
+  windowcoverings: 'blinds', curtain: 'blinds', blinds: 'blinds', sunshade: 'blinds', shutterblinds: 'blinds' };
+const CAP_ICON = [[/smoke|alarm_co2?$|alarm_heat/, 'smoke'], [/temperature/, 'thermo'], [/humidity|water|rain/, 'drop'], [/battery/, 'battery'], [/pvf|solar/, 'sun'], [/gas/, 'flame'], [/power|current|voltage|energy/, 'bolt'], [/contact/, 'door'], [/motion/, 'walk'], [/presence/, 'man'], [/luminance/, 'sun'], [/windowcover/, 'blinds'], [/volume/, 'vol'], [/dim|light/, 'bulb']];
 const capIcon = c => CAP_ICON.find(([re]) => re.test(c || ''))?.[1];
-const devIcon = (d, cap) => I[capIcon(cap) || CLASS_ICON[d.class] || capIcon(mainCap(d)) || 'info'];
+/* Veel apparaten staan in Homey als 'overig' of 'sensor'. Dan zegt de naam of wat het apparaat meldt meer. */
+const NAME_ICON = [[/vaatwas|dishwash/, 'dish'], [/droger|dryer/, 'dryer'], [/wasmachine|washing/, 'washer'], [/vriezer|koelkast|freezer|fridge/, 'fridge'], [/oven|magnetron|kookplaat/, 'flame'], [/koffie|espresso|coffee/, 'cup'], [/afval|container|waste/, 'bin'], [/agenda|kalender|calendar/, 'calendar'],
+  [/whatsapp|telegram|signal|pushover/, 'chat'], [/zonnepane|solar|omvormer/, 'sun'], [/gordijn|jaloezie|zonwering|rolluik/, 'blinds'], [/iphone|ipad|galaxy|pixel|telefoon/, 'phone'], [/rookmeld|smoke/, 'smoke'], [/camera/, 'camera']];
+const HAS_ICON = [[/^(alarm_smoke|alarm_co2?$|alarm_heat)/, 'smoke'], [/^alarm_water/, 'drop'], [/^alarm_motion/, 'walk'], [/^alarm_contact/, 'door'], [/^(presence|lastseen)/, 'phone'], [/^(module-type|button\.)/, 'switch'], [/pvf/, 'sun'], [/^(conditioncode|forecast|measure_wind)/, 'part'], [/^windowcover/, 'blinds']];
+function iconName(d) {
+  const k = kindOf(d), byName = NAME_ICON.find(([re]) => re.test(String(d.name).toLowerCase()))?.[1];
+  if (k === 'homeconnect') return byName || 'dish';
+  if (k === 'lgwasher') return capByPrefix(d, 'lg_dryer_current_state') && !capByPrefix(d, 'lg_washer_current_state') ? 'dryer' : 'washer';
+  if (k) return { vacuum: 'vacuum', alarm: 'shield', doorbell: 'bell', coffee: 'cup' }[k];
+  const own = CLASS_ICON[d.class]; if (own && d.class !== 'socket') return own;
+  const caps = Object.keys(d.capabilitiesObj || {});
+  return byName || own || HAS_ICON.find(([re]) => caps.some(c => re.test(c)))?.[1] || capIcon(mainCap(d)) || 'gauge';
+}
+/* Een gekozen meting op een tegel bepaalt het icoontje, anders het apparaat zelf */
+const devIcon = (d, cap) => I[capIcon(cap) || iconName(d)];
 /* Knoppen die je zelf maakt: kies uit deze icoontjes. Oude knoppen hebben nog een emoji. */
 const BTN_ICONS = { film: 'Film', tv: 'Tv', note: 'Muziek', sofa: 'Bank', bed: 'Slapen', moon: 'Nacht', sun: 'Dag', bulb: 'Licht', cup: 'Koffie', dish: 'Vaat', washer: 'Was', bell: 'Bel', door: 'Deur', lock: 'Slot', car: 'Auto', shield: 'Alarm', flame: 'Warm', bolt: 'Stroom', home: 'Thuis', walk: 'Weg', heart: 'Hart', sparkle: 'Sfeer', power: 'Aan en uit', button: 'Knop' };
 const EMOJI_ICON = { '🎬': 'film', '🎥': 'film', '🍿': 'film', '📺': 'tv', '🎵': 'note', '🎶': 'note', '🛋': 'sofa', '🛏': 'bed', '😴': 'moon', '🌙': 'moon', '☀': 'sun', '🌅': 'sun', '💡': 'bulb', '☕': 'cup', '🍽': 'dish', '🧺': 'washer', '🔔': 'bell', '🚪': 'door', '🔒': 'lock', '🚗': 'car', '🚨': 'shield', '🔥': 'flame', '⚡': 'bolt', '🏠': 'home', '🏡': 'home', '🚶': 'walk', '👋': 'walk', '❤': 'heart', '✨': 'sparkle', '🔌': 'power', '🔘': 'button' };
-const iconName = v => { const k = String(v || '').replace(/\uFE0F/g, ''); return BTN_ICONS[k] ? k : EMOJI_ICON[k] || (k ? null : 'button'); };
-const btnIcon = t => { const k = iconName(t.icon); return k ? I[k] : esc(t.icon); };
+const btnIconName = v => { const k = String(v || '').replace(/\uFE0F/g, ''); return BTN_ICONS[k] ? k : EMOJI_ICON[k] || (k ? null : 'button'); };
+const btnIcon = t => { const k = btnIconName(t.icon); return k ? I[k] : esc(t.icon); };
 function buttonEditor(t) {
-  let ic = t ? iconName(t.icon) : 'film';
+  let ic = t ? btnIconName(t.icon) : 'film';
   openModal(`${sheetHead(t ? 'Knop aanpassen' : 'Nieuwe knop')}<div class="grp">Naam (die kies je ook in de flow)</div><input id="bn" value="${esc(t?.label || '')}" placeholder="Bijvoorbeeld Film kijken" maxlength="40" aria-label="Naam van de knop">
     <div class="grp">Icoontje</div><div class="ic-grid">${Object.entries(BTN_ICONS).map(([k, l]) => `<button data-bi="${k}" aria-pressed="${k === ic}" aria-label="${l}" title="${l}">${I[k]}</button>`).join('')}</div>
     <button class="btn" id="bsave" style="margin-top:16px">${t ? 'Opslaan' : 'Toevoegen'}</button>`);
@@ -2010,7 +2035,7 @@ const TILE = {
     if (d.capabilitiesObj?.target_temperature) {
       const cur = capv(d, 'measure_temperature'), tgt = capv(d, 'target_temperature'), b = boostGet(d.id), nl = v => v != null ? Number(v).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '°' : '–';
       return `<h3>${esc(t.label || (d.class === 'thermostat' ? 'Verwarming' : d.name))}</h3>
-        <div class="heat"><div class="big">${nl(cur)}</div><div class="sub2">${b ? 'warmer tot ' + new Date(b.until).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : 'binnen nu'}</div></div>
+        <div class="heat"${cur == null ? ' style="visibility:hidden"' : ''}><div class="big">${nl(cur)}</div><div class="sub2">${b ? 'warmer tot ' + new Date(b.until).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : 'binnen nu'}</div></div>
         <div class="stepper"><button data-tact="temp" data-delta="-0.5" data-tid="${t.id}" aria-label="Lager">−</button>
         <b>${nl(tgt)}</b><button data-tact="temp" data-delta="0.5" data-tid="${t.id}" aria-label="Hoger">+</button></div>`;
     }    if (d.capabilitiesObj?.onoff && !t.cap) {
@@ -2238,7 +2263,7 @@ function houseRow(d) {
   const k = kindOf(d), c = d.capabilitiesObj, hot = s => `<span class="hot">${esc(s)}</span>`, btn = (a, v, l) => `<button data-hhact="${a}" data-v="${v}" data-did="${d.id}">${l}</button>`;
   const row = (icon, sub, right = '', bar = null) => `<div class="hh-r" data-hh="${d.id}" role="button" tabindex="0">${icon}<span><b>${esc(nick(d))}</b><span>${sub}</span></span>${right}${bar != null ? `<i><u style="width:${bar}%"></u></i>` : ''}</div>`;
   if (k === 'lgwasher' || k === 'homeconnect') {
-    const a = applianceInfo(d), icon = k === 'homeconnect' ? I.dish : I.washer;
+    const a = applianceInfo(d), icon = devIcon(d);
     if (a.running) return row(icon, a.err ? hot('Vraagt aandacht') : esc(a.label) + (a.rem != null ? ', klaar om ' + clockAt(a.rem) : ''), a.rem != null ? `<strong>${fmtShort(a.rem)}</strong>` : '', a.prog);
     return row(icon, a.err ? hot('Vraagt aandacht') : a.done ? 'Het programma is afgelopen' : a.planned && a.rem ? 'Staat klaar, duurt ' + fmtMin(a.rem) : esc(a.label), a.done ? '<strong>Klaar</strong>' : '');
   }
@@ -2283,8 +2308,8 @@ function progressRing(p, size = 64) {
     <circle cx="32" cy="32" r="${r}" class="fgc" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p / 100)}" transform="rotate(-90 32 32)"/></svg>`;
 }
 const SMART = {
-  lgwasher: (t, d) => applianceHTML(t, d, I.washer),
-  homeconnect: (t, d) => applianceHTML(t, d, I.dish),
+  lgwasher: (t, d) => applianceHTML(t, d, devIcon(d)),
+  homeconnect: (t, d) => applianceHTML(t, d, devIcon(d)),
   vacuum: (t, d) => {
     const c = d.capabilitiesObj, st = c.vacuumcleaner_state.value, bat = c.measure_battery?.value, prog = c.dreame_cleaning_progress?.value;
     const room = c.dreame_current_room?.value, cleaning = st === 'cleaning';
@@ -2397,7 +2422,7 @@ function renderVacuumSheet(open) {
   const bar = (label, cap) => c[cap]?.value == null ? '' : `<div class="vm"><span>${label}</span><i><b style="width:${c[cap].value}%;background:${c[cap].value <= 10 ? 'var(--hot)' : c[cap].value <= 25 ? 'var(--sun)' : 'var(--good)'}"></b></i><em class="${c[cap].value <= 10 ? 'bad' : ''}">${Math.round(c[cap].value)}%${c[cap].value <= 10 ? ' · vervangen' : ''}</em></div>`;
   const tank = (label, cap, okv) => c[cap]?.value == null ? '' : `<div class="vm"><span>${label}</span><em class="${c[cap].value === okv || c[cap].value === 'in_station' ? 'ok' : c[cap].value === 'checking' ? '' : 'bad'}">${esc(capTitle(d, cap, c[cap].value) === 'OK' ? 'In orde' : ({ installed: 'In orde', low_water: 'Bijna leeg', no_water: 'Leeg', full: 'Vol', not_installed: 'Niet geplaatst', not_installed_or_full: 'Vol of niet geplaatst' }[c[cap].value] || capTitle(d, cap, c[cap].value)))}</em></div>`;
   const warn = vacuumWarnings(d);
-  const html = `${sheetHead(esc(d.name))}
+  const html = `${sheetHead(`<span class="sh-ic">${I.vacuum}</span>` + esc(d.name))}
     <div class="vac-top"><div class="vac-st"><b>${esc(VAC_NL[st] || st || '–')}</b>
       <span class="muted">${[c.measure_battery?.value != null ? ii('battery') + ' ' + Math.round(c.measure_battery.value) + '%' : '', cleaning && c.dreame_cleaning_progress?.value != null ? c.dreame_cleaning_progress.value + '% klaar' : '',
         cleaning && c.dreame_current_room?.value && c.dreame_current_room.value !== '-' ? 'nu: ' + esc(c.dreame_current_room.value) : '',
