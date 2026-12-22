@@ -997,7 +997,7 @@ const act = {
   },
   async like() {
     const id = state.player?.item?.id; if (!id) return;
-    await api('/me/tracks?ids=' + id, { method: state.liked ? 'DELETE' : 'PUT' });
+    await api('/me/library?uris=' + encodeURIComponent('spotify:track:' + id), { method: state.liked ? 'DELETE' : 'PUT' });
     state.liked = !state.liked; toast(state.liked ? 'Toegevoegd aan Liked Songs' : 'Verwijderd uit Liked Songs'); renderPlayer();
   },
   async transfer(id) { await api('/me/player', { method: 'PUT', body: { device_ids: [id], play: true } }); toast('Muziek verplaatst'); setTimeout(poll, 800); },
@@ -1023,7 +1023,7 @@ async function poll() {
     if (id && id !== lastTrackId) loadQueue();
     if (id && id !== lastTrackId && state.player.item.type === 'track') {
       lastTrackId = id;
-      try { state.liked = (await api('/me/tracks/contains?ids=' + id, { quiet: true }))?.[0] ?? null; } catch { state.liked = null; }
+      try { state.liked = (await api('/me/library/contains?uris=' + encodeURIComponent('spotify:track:' + id), { quiet: true }))?.[0] ?? null; } catch { state.liked = null; }
     }
     updateLive();
   } catch (e) { next = 15000; /* toon niets bij poll-fouten, wel wat rustiger opnieuw proberen */ }
@@ -1126,7 +1126,7 @@ async function homey(path, { method = 'GET', body } = {}) {
   } catch { throw new Error('Homey niet bereikbaar (adres klopt niet, of je zit niet op het thuisnetwerk)'); }
   if (!r.ok) {
     let m = r.statusText; try { const j = await r.json(); m = j.error_description || j.error || j.message || m; } catch {}
-    throw new Error(r.status === 401 || r.status === 403 ? 'Homey weigert de API-sleutel (' + m + ')' : 'Homey ' + r.status + ': ' + m);
+    throw Object.assign(new Error(r.status === 401 || r.status === 403 ? 'Homey weigert de API-sleutel (' + m + ')' : 'Homey ' + r.status + ': ' + m), { status: r.status });
   }
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
@@ -1192,6 +1192,7 @@ async function homeyRealtime() {
       else if (m.t === 'msg') flowMessage(m.msg);
       else if (m.t === 'do') flowDo(m);
       else if (m.t === 'dash') dashChanged(m);
+  else if (m.t === 'notes') flowNotes(m.notes);
       else if (m.t === 'boosts') { BOOSTS = m.boosts || {}; if (state.sheet) renderSheet(); }
     };
     es.onerror = () => { RT.err = 'verbinding met de Homey-app weg'; setLive(false); };
@@ -1828,7 +1829,9 @@ const TILE = {
   timeline: (t) => {
     const src = t.src || 'all';
     const list = [...(src !== 'homey' ? EVENTS : []), ...(src !== 'local' ? NOTES.list : [])].sort((a, b) => b.t - a.t).slice(0, 30);
-    if (!list.length) return `<div class="tl-h">Tijdlijn</div><div class="muted" style="margin-top:8px">${homeyOn() ? 'Nog geen gebeurtenissen. Hier komen aanbellen, beweging, deuren, alarm, apparaten die klaar zijn en meldingen uit Homey.' : 'Koppel Homey bij Instellingen'}</div>`;
+    if (!list.length) return `<div class="tl-h">Tijdlijn</div><div class="muted" style="margin-top:8px">${!homeyOn() ? 'Koppel Homey bij Instellingen'
+      : (src === 'homey' ? 'Nog geen meldingen uit Homey.' : 'Nog geen gebeurtenissen. Hier komen aanbellen, beweging, deuren, alarm, apparaten die klaar zijn en meldingen uit Homey.')
+        + (src !== 'local' && APP?.notes && NOTES.denied ? ' Voor meldingen uit Homey maak je een flow: Als “Een notificatie is gemaakt”, dan “Zet een bericht op de tijdlijn”.' : '')}</div>`;
     return `<div class="tl-h">Tijdlijn</div><div class="tl">${list.map(e => `<div class="tl-i${e.bad ? ' bad' : ''}"${e.dev ? ` data-tl-dev="${e.dev}"` : ''}>
       <span class="tl-ic">${EV_IC[e.ic] || '•'}</span><span class="tl-tx">${esc(e.text)}</span><span class="tl-t">${whenText(e.t)}</span></div>`).join('')}</div>`;
   },
@@ -2569,16 +2572,23 @@ function logPresence(prev, now) {
   }
 }
 // Homey's eigen tijdlijn (meldingen van flows en apps); lukt niet als de API-sleutel er geen rechten voor heeft.
-const NOTES = { list: [], at: 0, err: null };
+// De Homey-app mag de tijdlijn nooit lezen; daar stuurt een flow nieuwe meldingen door (kaart: zet een bericht op de tijdlijn).
+const NOTES = { list: [], at: 0, err: null, denied: false, direct: false };
+const noteText = s => String(s || '').replace(/\*\*|__|\[\[|\]\]/g, '').trim();
+function flowNotes(list) {
+  if (NOTES.direct) return;      // anders staat alles er dubbel in
+  NOTES.list = (list || []).map(x => ({ t: x.at, text: noteText(x.text), ic: 'homey', key: x.id })).filter(x => x.text).sort((a, b) => b.t - a.t);
+  refreshTiles(t => t.type === 'timeline');
+}
 async function loadNotes(force) {
-  if (!homeyOn() || (!force && Date.now() - NOTES.at < 60e3)) return;
+  if (!homeyOn() || NOTES.denied || (!force && Date.now() - NOTES.at < 60e3)) return;
   NOTES.at = Date.now();
   try {
     const r = await homey('/manager/notifications/notification');
-    NOTES.list = Object.values(r || {}).map(x => ({ t: Date.parse(x.dateCreated) || 0, text: String(x.excerpt || '').replace(/\*\*|__|\[\[|\]\]/g, '').trim(), ic: 'homey', key: x.id }))
+    NOTES.list = Object.values(r || {}).map(x => ({ t: Date.parse(x.dateCreated) || 0, text: noteText(x.excerpt), ic: 'homey', key: x.id }))
       .filter(x => x.text).sort((a, b) => b.t - a.t).slice(0, 60);
-    NOTES.err = null;
-  } catch (e) { NOTES.err = e.message; }
+    NOTES.err = null; NOTES.direct = true;
+  } catch (e) { NOTES.err = e.message; if (APP && e.status === 403) NOTES.denied = true; }
   refreshTiles(t => t.type === 'timeline');
 }
 const EV_IC = { bell: I.bell, motion: '🚶', door: '🚪', shield: I.shield, alert: '⚠️', washer: I.washer, dish: I.dish, vacuum: I.vacuum, person: '👤', homey: '🏠' };
@@ -2903,7 +2913,7 @@ async function pick(k) {
     if (!isLoggedIn()) return toast('Koppel eerst Spotify', true);
     const r = await api('/me/playlists?limit=50');
     return pickList('Kies een playlist', [{ label: 'Liked Songs', sub: 'Je favorieten', val: { type: 'playlist', uri: 'liked', name: 'Liked Songs' } },
-      ...(r?.items || []).filter(Boolean).map(p => ({ label: p.name, sub: (p.tracks?.total ?? '') + ' nummers', val: { type: 'playlist', uri: p.uri, name: p.name, art: img(p.images, 300) } }))]);
+      ...(r?.items || []).filter(Boolean).map(p => ({ label: p.name, sub: trackCount(p), val: { type: 'playlist', uri: p.uri, name: p.name, art: img(p.images, 300) } }))]);
   }
   if (!homeyOn()) { closeModal(); return toast('Koppel eerst Homey bij Instellingen', true); }
   if (!HY.devices) { toast('Homey laden…'); await homeyPoll(); if (!HY.devices) return toast(HY.err || 'Homey niet bereikbaar', true); }
@@ -3314,9 +3324,12 @@ async function renderDevices() {
     <div style="margin-top:18px"><button class="btn ghost" data-view-reload="devices">Vernieuwen</button></div>`;
 }
 
+// Spotify noemt de nummers van een playlist sinds 2026 'items' (was 'tracks'). Beide namen werken hier.
+const plTracks = p => p?.items || p?.tracks;
+const trackCount = p => plTracks(p)?.total != null ? plTracks(p).total + ' nummers' : '';
 function tileHTML(item, kind) {
   const round = kind === 'artist' ? 'round' : '';
-  const s = kind === 'playlist' ? `${item.owner?.display_name || ''}${item.tracks?.total != null ? ' · ' + item.tracks.total + ' nummers' : ''}`
+  const s = kind === 'playlist' ? [item.owner?.display_name, trackCount(item)].filter(Boolean).join(' · ')
     : kind === 'album' ? artists(item.artists) : kind === 'artist' ? 'Artiest' : '';
   return `<button class="tile" data-open="${kind}" data-id="${esc(item.id)}" data-uri="${esc(item.uri)}">
     <div class="img ${round}" ${bg(img(item.images, 300))}></div>
@@ -3389,8 +3402,11 @@ async function runSearch() {
   const q = state.lastQuery.trim(); if (!q) { box.innerHTML = ''; return; }
   box.innerHTML = '<div class="sub">Zoeken…</div>';
   const t = state.searchType;
-  const r = await api(`/search?type=${t}&limit=20&q=${encodeURIComponent(q)}`);
-  const items = (r[t + 's']?.items || []).filter(Boolean);
+  // Spotify geeft hooguit 10 resultaten per keer: twee keer vragen.
+  const url = `/search?type=${t}&limit=10&q=${encodeURIComponent(q)}`;
+  const res = await Promise.all([api(url), api(url + '&offset=10', { quiet: true }).catch(() => null)]);
+  if (state.lastQuery.trim() !== q || state.searchType !== t) return;      // intussen is er iets anders gezocht
+  const seen = new Set(), items = res.flatMap(r => r?.[t + 's']?.items || []).filter(x => x && !seen.has(x.id) && seen.add(x.id));
   if (!items.length) { box.innerHTML = '<div class="empty">Niets gevonden.</div>'; return; }
   box.innerHTML = t === 'track' ? `<div class="list">${items.map(x => trackRow(x)).join('')}</div>`
     : `<div class="grid">${items.map(x => tileHTML(x, t)).join('')}</div>`;
@@ -3404,9 +3420,10 @@ async function renderDetail() {
     const r = await api('/me/tracks?limit=50'); tracks = (r?.items || []).map(x => x.track).filter(Boolean);
     name = 'Liked Songs'; sub = `${r?.total ?? tracks.length} nummers`; ctx = null; art = '';
   } else if (kind === 'playlist') {
-    const p = await api(`/playlists/${id}?fields=name,uri,images,owner(display_name),tracks.total,tracks.items(track(id,uri,name,duration_ms,artists(name),album(name,images)))`);
-    name = p.name; sub = `${p.owner?.display_name || ''} · ${p.tracks?.total ?? tracks.length} nummers`; art = img(p.images, 300);
-    tracks = (p?.tracks?.items || []).map(x => x.track).filter(t => t && t.id);
+    const p = await api('/playlists/' + id);
+    name = p.name; sub = [p.owner?.display_name, trackCount(p)].filter(Boolean).join(' · '); art = img(p.images, 300);
+    tracks = (plTracks(p)?.items || []).map(x => x.item || x.track).filter(t => t && t.id);
+    if (!plTracks(p)?.items) extra = '<div class="empty">Spotify laat de nummers van deze playlist niet zien. Afspelen kan wel.</div>';
   } else if (kind === 'album') {
     const a = await api('/albums/' + id);
     name = a.name; sub = `${artists(a.artists)} · ${a.release_date?.slice(0, 4) || ''}`; art = img(a.images, 300);

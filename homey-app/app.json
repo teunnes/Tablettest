@@ -1,6 +1,6 @@
 {
   "id": "io.github.teunnes.tabletdashboard",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "compatibility": ">=12.0.0",
   "sdk": 3,
   "platforms": [
@@ -320,6 +320,27 @@
             "placeholder": {
               "nl": "leeg = alles",
               "en": "empty = all"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline_add",
+        "title": {
+          "nl": "Zet een bericht op de tijdlijn",
+          "en": "Add a message to the timeline"
+        },
+        "titleFormatted": {
+          "nl": "Zet [[message]] op de tijdlijn van het dashboard",
+          "en": "Add [[message]] to the dashboard timeline"
+        },
+        "args": [
+          {
+            "type": "text",
+            "name": "message",
+            "title": {
+              "nl": "Bericht",
+              "en": "Message"
             }
           }
         ]

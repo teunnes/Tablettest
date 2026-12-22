@@ -351,6 +351,7 @@ class TabletDashboard extends Homey.App {
       spotify: { clientId: sp.clientId || '', linked: !!sp.refresh },
       redirectUri: this.redirectUri(),
       pairing: true,               // andere apparaten hebben een koppelcode nodig
+      notes: true,                 // een flow kan meldingen op de tijdlijn zetten
     };
     const inject = `<script>window.HOMEY_APP=${JSON.stringify(cfg).replace(/</g, '\\u003c')};</script>`;
     const html = this.html.replace(/<head>/i, () => '<head>' + inject);   // functie: tekens als $' in een tekstkaart blijven gewoon tekst
@@ -428,7 +429,8 @@ class TabletDashboard extends Homey.App {
     try { devices = await api('/manager/devices/device'); add('Homey-apparaten lezen', true, Object.keys(devices).length + ' apparaten'); } catch (e) { add('Homey-apparaten lezen', false, e.message); }
     add('Live-verbinding', this.live, this.live ? 'wijzigingen komen direct binnen' : (this.rtErr || 'niet verbonden') + ' — dashboard ververst dan elke 4 s');
     try { const f = await api('/manager/flow/flow'); add('Flows lezen', true, Object.keys(f).length + ' flows (voor de knop- en espresso-tegel)'); } catch (e) { add('Flows lezen', false, e.message); }
-    try { const n = await api('/manager/notifications/notification'); add('Homey-tijdlijn', true, Object.keys(n || {}).length + ' meldingen'); } catch (e) { add('Homey-tijdlijn', false, e.message); }
+    const notes = this.notes.length;
+    add('Homey-tijdlijn', notes > 0, notes ? notes + (notes === 1 ? ' melding' : ' meldingen') + ' via een flow' : 'nog geen meldingen — maak een flow: als “Een notificatie is gemaakt”, dan “Zet een bericht op de tijdlijn”');
     try { const u = Object.values(await api('/manager/users/user') || {}); add('Wie is thuis', true, u.map(x => x.name.split(' ')[0] + (x.present ? ' thuis' : ' weg')).join(', ') || 'geen gebruikers'); } catch (e) { add('Wie is thuis', false, e.message); }
     try {
       const t = Object.values(await api('/manager/flowtoken/flowtoken') || {});
@@ -457,6 +459,16 @@ class TabletDashboard extends Homey.App {
       add('Tablet ' + (t.name || t.ip || ''), true, [t.fully ? 'Fully Kiosk' : 'browser', t.screen, t.fully ? (t.brightness ? 'helderheid ✓' : 'helderheid ✗') : '', t.tts ? 'spraak ✓' : 'spraak ✗', t.fully && !t.brightness ? '(zet in Fully: JavaScript-interface aan)' : '', min ? 'gezien ' + min + ' min geleden' : 'nu open'].filter(Boolean).join(' · '));
     }
     this.homey.settings.set('selftest', { running: false, at: Date.now(), results });
+  }
+
+  /* ---------- Tijdlijn ----------
+     Homey laat apps de tijdlijn niet lezen (recht homey.notifications.readonly). Een flow stuurt nieuwe meldingen daarom door:
+     als “Een notificatie is gemaakt”, dan “Zet een bericht op de tijdlijn”. */
+  get notes() { return this.homey.settings.get('notes') || []; }      // [{ id, text, at }], oudste eerst
+  addNote(text) {
+    text = String(text || '').trim().slice(0, 300); if (!text) throw new Error('Geen tekst');
+    const notes = this.notes.concat({ id: crypto.randomBytes(6).toString('hex'), text, at: Date.now() }).slice(-60);
+    this.homey.settings.set('notes', notes); this.broadcast({ t: 'notes', notes });
   }
 
   /* ---------- Flowkaarten: Homey stuurt het dashboard aan ---------- */
@@ -513,6 +525,7 @@ class TabletDashboard extends Homey.App {
       const q = String(args.match || '').trim().toLowerCase(), fs = this.flowState;
       this.setFlowState({ ...fs, messages: q ? fs.messages.filter(m => !m.text.toLowerCase().includes(q)) : [] });
     });
+    f.getActionCard('timeline_add').registerRunListener(async args => this.addNote(args.message));
     const pageAction = f.getActionCard('show_page');
     pageAction.registerArgumentAutocompleteListener('page', async q => this.pages().map((p, i) => ({ id: i, name: p.name || 'Pagina ' + (i + 1) }))
       .filter(p => p.name.toLowerCase().includes(String(q || '').toLowerCase())));
@@ -536,6 +549,7 @@ class TabletDashboard extends Homey.App {
     // Na een onderbreking kan de tablet iets gemist hebben: volgnummer van de indeling en 'tijdelijk warmer' meesturen.
     res.write(`data: ${JSON.stringify({ t: 'dash', rev: this.store.rev || 0 })}\n\n`);
     res.write(`data: ${JSON.stringify({ t: 'boosts', boosts: this.boosts })}\n\n`);
+    res.write(`data: ${JSON.stringify({ t: 'notes', notes: this.notes })}\n\n`);
     this.clients.add(res);
     req.on('close', () => this.clients.delete(res));
   }

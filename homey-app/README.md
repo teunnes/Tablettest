@@ -60,6 +60,7 @@ De app voegt kaarten toe aan Homey-flows:
 - **Dan:**
   - *Toon een melding op de tablet* — tekst, icoon, kleur, en hoe lang (blijft staan, groot venster, 10 min, 1 uur, tot middernacht).
   - *Verwijder meldingen van de tablet* (alle, of die een bepaalde tekst bevatten).
+  - *Zet een bericht op de tijdlijn* van het dashboard.
   - *Ga naar pagina…*
   - *Zet de nachtmodus aan / uit / automatisch*.
   - *Zet het scherm van de tablet aan*.
@@ -67,6 +68,15 @@ De app voegt kaarten toe aan Homey-flows:
   - *Herlaad alle dashboards*.
 
 Meldingen staan in de app zelf: elke tablet ziet ze, en wegtikken op één tablet haalt ze overal weg.
+
+### Meldingen van Homey op de tijdlijn
+
+Homey laat apps zijn tijdlijn niet lezen. Met één flow komen nieuwe meldingen toch op de tijdlijn-tegel:
+
+- **Als:** *Een notificatie is gemaakt* (bij Notificaties).
+- **Dan:** *Zet een bericht op de tijdlijn* (bij Tablet Dashboard), met het label *Bericht* als tekst.
+
+Meldingen van vóór deze flow komen er niet meer bij. De app bewaart de laatste 60.
 
 ## Alles testen
 
