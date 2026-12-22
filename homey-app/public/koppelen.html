@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apparaat koppelen</title>
+<!-- Dit scherm krijgt een apparaat dat nog niet gekoppeld is. Het bevat niets over je huis. -->
+<style>
+  :root { --bg: #ecedf1; --card: #fff; --text: #15171a; --muted: #5f656d; --line: #cfd3d9; --btn: #15171a; --btn-ink: #fff; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111214; --card: #1b1d21; --text: #f2f3f5; --muted: #a3a9b1; --line: #3a3f46; --btn: #f2f3f5; --btn-ink: #15171a; --bad: #ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { width: 100%; max-width: 440px; padding: 28px; border-radius: 20px; background: var(--card); }
+  h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.25; }
+  p { margin: 0; color: var(--muted); }
+  ol { margin: 16px 0 20px; padding-left: 22px; }
+  li { margin: 4px 0; }
+  label { display: block; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  input { display: block; width: 100%; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+    background: transparent; color: inherit; font: inherit; }
+  #code { font-size: 32px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; text-align: center; font-variant-numeric: tabular-nums; }
+  input:focus-visible, button:focus-visible { outline: 3px solid #4c8dff; outline-offset: 2px; }
+  button { width: 100%; min-height: 52px; border: 0; border-radius: 14px; background: var(--btn); color: var(--btn-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #msg { min-height: 1.5em; margin-top: 12px; color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Koppel dit apparaat</h1>
+  <p>Het dashboard is alleen te gebruiken op apparaten die jij toelaat.</p>
+  <ol>
+    <li>Open in de Homey-app de instellingen van <b>Tablet Dashboard</b>.</li>
+    <li>Tik op <b>Apparaat koppelen</b>.</li>
+    <li>Typ hier de code die je dan ziet.</li>
+  </ol>
+  <form id="form" novalidate>
+    <label for="code">Koppelcode</label>
+    <input id="code" inputmode="numeric" autocomplete="off" placeholder="000000" aria-describedby="msg">
+    <label for="name">Naam van dit apparaat</label>
+    <input id="name" maxlength="40" autocomplete="off">
+    <button id="go">Koppelen</button>
+    <p id="msg" role="alert"></p>
+  </form>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, code = $('code'), name = $('name'), go = $('go'), msg = $('msg');
+
+  function defaultName() {
+    try { var n = window.fully && fully.getDeviceName && fully.getDeviceName(); if (n) return n; } catch (e) { /* geen Fully Kiosk */ }
+    var ua = navigator.userAgent;
+    if (/iPhone/.test(ua)) return 'iPhone';
+    if (/iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android-telefoon' : 'Android-tablet';
+    return /Windows/.test(ua) ? 'Windows-pc' : /Mac/.test(ua) ? 'Mac' : 'Apparaat';
+  }
+  function session(value) {   // onthoudt over het herladen heen dat koppelen gelukt was
+    try { var old = sessionStorage.getItem('gekoppeld'); if (value) sessionStorage.setItem('gekoppeld', value); else sessionStorage.removeItem('gekoppeld'); return old; } catch (e) { return null; }
+  }
+
+  function send() {
+    var c = code.value.replace(/\D/g, '');
+    if (c.length !== 6) { msg.textContent = 'De code heeft 6 cijfers.'; code.focus(); return; }
+    go.disabled = true; go.textContent = 'Koppelen…'; msg.textContent = '';
+    fetch('/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: c, name: name.value }) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); }); })
+      .then(function () { session('1'); location.replace('/'); })
+      .catch(function (e) {
+        msg.textContent = e instanceof TypeError ? 'Geen verbinding met je Homey. Probeer het opnieuw.' : e.message;
+        go.disabled = false; go.textContent = 'Koppelen'; code.value = ''; code.focus();
+      });
+  }
+
+  name.value = defaultName();
+  code.addEventListener('input', function () { code.value = code.value.replace(/\D/g, '').slice(0, 6); msg.textContent = ''; });
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); send(); });
+
+  // Net gekoppeld, maar toch weer hier: dan bewaart deze browser geen cookies.
+  if (session(null)) msg.textContent = 'Koppelen is gelukt, maar deze browser bewaart geen cookies. Zet cookies aan en koppel opnieuw.';
+
+  // Via de QR-code: de code staat achter het # (gaat dus niet mee naar de server) en koppelt meteen.
+  var m = location.hash.match(/^#code=(\d{6})$/);
+  if (m) { history.replaceState(null, '', '/'); code.value = m[1]; send(); }
+  else code.focus();
+})();
+</script>
+</body>
+</html>

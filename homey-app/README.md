@@ -24,6 +24,26 @@ Geen API-sleutel, geen Spotify-login per apparaat: alles staat centraal in de ap
 3. Zoek het IP-adres van je Homey op (Homey-app → Instellingen → Algemeen) en open
    `http://<dat-ip-adres>:8090` op je tablet.
 
+4. Koppel de tablet met een code (zie hieronder).
+
+## Apparaten koppelen
+
+Alleen apparaten die je hebt gekoppeld kunnen het dashboard openen en je Homey ermee bedienen.
+Elk ander apparaat op je wifi krijgt alleen het koppelscherm te zien.
+
+1. Open in de Homey-app de instellingen van **Tablet Dashboard** en tik op **Apparaat koppelen**.
+2. Typ de code van 6 cijfers op de tablet, of scan de QR-code met een telefoon.
+
+Een code geldt 10 minuten en voor één apparaat. Koppelen hoeft maar één keer; daarna onthoudt het apparaat het
+met een cookie. Opnieuw koppelen is alleen nodig als de browser of Fully Kiosk zijn cookies wist, als het adres van je
+Homey verandert, of als een apparaat 400 dagen niet is gebruikt.
+
+Op dezelfde plek staan alle gekoppelde apparaten. Is een tablet kwijt of weg, tik dan op **Ontkoppelen**:
+hij gaat meteen naar het koppelscherm.
+
+Goed om te weten: het dashboard gebruikt `http`, zonder versleuteling. Iemand die het verkeer op je wifi kan
+afluisteren, kan dus meelezen. Geef gasten daarom liever je gastnetwerk.
+
 ## Spotify (eenmalig)
 
 Open het dashboard, tik op **Spotify koppelen**, vul je Client ID in en log in.

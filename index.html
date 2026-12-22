@@ -3429,7 +3429,7 @@ function renderSettings() {
   const scr = `${innerWidth} × ${innerHeight} (schaal ${+devicePixelRatio.toFixed(2)})`;
   $('#main').innerHTML = `<div class="setup">${back}<h2>Instellingen</h2>
     <h3>Ander apparaat koppelen</h3>
-    <p class="sub">${APP ? `Open op een andere tablet of telefoon (thuis, op je wifi) dit adres: <b>${esc(location.origin)}</b>. Alles staat er dan meteen in.`
+    <p class="sub">${APP ? `Open op een andere tablet of telefoon (thuis, op je wifi) dit adres: <b>${esc(location.origin)}</b>. ${APP.pairing ? 'Het vraagt één keer om een code. Die krijg je in de Homey-app, bij de instellingen van <b>Tablet Dashboard</b>, met <b>Apparaat koppelen</b>.' : 'Alles staat er dan meteen in.'}`
       : 'Zet dit dashboard in één keer op een andere tablet of telefoon: scan een QR-code, of stuur jezelf een link.'}</p>
     <button class="btn" id="pair">${APP ? 'QR-code van het adres' : 'Koppelcode tonen'}</button>
     <p class="sub">Schermruimte voor het paneel: <b>${scr}</b>. ${innerWidth > 900 ? 'Tegels in 4 kolommen, passend op één scherm.' : 'Smal scherm: tegels in 2 kolommen, je scrolt. Zet in Fully Kiosk de schaal lager voor 4 kolommen.'}</p>

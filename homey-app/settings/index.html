@@ -15,17 +15,35 @@
     .tr small { grid-column: 2; color: #777; font-size: 13px; }
     .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
     .hint { color: #777; font-size: 13px; margin: 6px 0 0; }
+    #code { margin: 12px 0 0; font-size: 40px; font-weight: 700; letter-spacing: .2em; text-indent: .2em; text-align: center; font-variant-numeric: tabular-nums; }
+    .dev { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(127,127,127,.2); font-size: 15px; }
+    .dev div { flex: 1; min-width: 0; } .dev b { display: block; overflow-wrap: anywhere; } .dev small { color: #777; font-size: 13px; }
+    .dev button { flex: none; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
   <h1 class="homey-title">Tablet Dashboard</h1>
 
   <fieldset class="homey-form-fieldset">
-    <legend class="homey-form-legend">Openen op een tablet of telefoon</legend>
-    <p class="hint">Op je thuiswifi, in de browser of in Fully Kiosk:</p>
+    <legend class="homey-form-legend">Tablet of telefoon toevoegen</legend>
+    <p class="hint">Open dit adres op het apparaat, op je thuiswifi, in de browser of in Fully Kiosk:</p>
     <p id="addr">…</p>
-    <div id="qr"></div>
-    <button class="homey-button-secondary-full" id="open">Openen</button>
+    <div class="row"><button class="homey-button-primary-full" id="pair">Apparaat koppelen</button></div>
+    <p class="hint" id="pnote"></p>
+    <div id="pbox" hidden>
+      <p id="code"></p>
+      <p class="hint">Typ deze code op het apparaat, of scan de QR-code met een telefoon. De code geldt tot <span id="puntil"></span>, voor één apparaat.</p>
+      <div id="qr"></div>
+    </div>
+    <div class="row"><button class="homey-button-secondary-full" id="open">Openen op deze telefoon</button></div>
+  </fieldset>
+
+  <fieldset class="homey-form-fieldset">
+    <legend class="homey-form-legend">Gekoppelde apparaten</legend>
+    <p class="hint">Alleen deze apparaten kunnen het dashboard openen en je Homey ermee bedienen.</p>
+    <div id="devs"></div>
+    <div class="row"><button class="homey-button-danger-full" id="unall" hidden>Alles ontkoppelen</button></div>
   </fieldset>
 
   <fieldset class="homey-form-fieldset">
@@ -72,15 +90,39 @@
   <script>
     function onHomeyReady(Homey) {
       var $ = function (id) { return document.getElementById(id); };
-      var lastAddr = '';
+      var link = '', lastQr = '';
+      var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+      function when(ms) {
+        var d = new Date(ms), today = d.toDateString() === new Date().toDateString();
+        return (today ? 'vandaag' : d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })) + ' om ' + d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+      }
+      function showPairing(s) {
+        var p = s.pairing && s.pairing.until > Date.now() ? s.pairing : null;
+        link = s.address ? s.address + '/' + (p ? '#code=' + p.code : '') : '';
+        $('pair').textContent = p ? 'Nieuwe code' : 'Apparaat koppelen';
+        $('pnote').textContent = !p && s.pairNote ? s.pairNote.text : '';
+        $('pnote').className = 'hint ' + (s.pairNote && s.pairNote.ok ? 'ok' : 'bad');
+        $('pbox').hidden = !p;
+        if (p) {
+          $('code').textContent = p.code;
+          $('puntil').textContent = new Date(p.until).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+          if (link && link !== lastQr && window.qrcode) {
+            lastQr = link;
+            var q = qrcode(0, 'M'); q.addData(link); q.make();
+            $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+          }
+        }
+        var list = s.devices || [];
+        $('devs').innerHTML = list.map(function (d) {
+          return '<div class="dev"><div><b>' + esc(d.name) + '</b><small>Laatst gezien ' + esc(when(d.seen)) + '</small></div>'
+            + '<button class="homey-button-secondary" data-unpair="' + esc(d.id) + '" data-name="' + esc(d.name) + '">Ontkoppelen</button></div>';
+        }).join('') || '<p class="hint">Nog geen. Tik hierboven op “Apparaat koppelen”.</p>';
+        $('unall').hidden = list.length < 2;
+      }
       function show(s) {
         s = s || {};
         $('addr').textContent = s.address || 'Adres onbekend: gebruik het IP-adres van je Homey met :' + (s.port || 8090);
-        if (s.address && s.address !== lastAddr && window.qrcode) {
-          lastAddr = s.address;
-          var q = qrcode(0, 'M'); q.addData(s.address + '/'); q.make();
-          $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-        }
+        showPairing(s);
         $('s-server').innerHTML = s.server === 'ok' ? '<span class="ok">draait op poort ' + s.port + '</span>' : '<span class="bad">' + (s.server || 'onbekend') + '</span>';
         $('s-live').innerHTML = s.live ? '<span class="ok">ja</span>' : '<span class="bad">nee' + (s.liveErr ? ' (' + s.liveErr + ')' : '') + '</span> <small>— dashboard ververst dan elke 4 s</small>';
         $('s-spotify').textContent = s.spotify || '…';
@@ -93,7 +135,6 @@
       function showTest(t) {
         if (!t) return;
         if (t.running) { $('tres').innerHTML = '<p class="hint">Bezig met testen…</p>'; return; }
-        var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
         $('tres').innerHTML = (t.results || []).map(function (r) {
           return '<div class="tr"><span class="' + (r.ok ? 'ok' : 'bad') + '">' + (r.ok ? '✓' : '✗') + '</span><b>' + esc(r.name) + '</b><small>' + esc(r.detail) + '</small></div>';
         }).join('') + '<p class="hint">Getest om ' + new Date(t.at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) + '</p>';
@@ -106,7 +147,15 @@
       load();
 
       function cmd(name, msg) { Homey.set('command', { do: name, t: Date.now() }, function (err) { if (err) return Homey.alert(err.message || err); Homey.alert(msg); }); }
-      $('open').onclick = function () { var a = $('addr').textContent; if (/^http/.test(a)) Homey.openURL(a); };
+      $('pair').onclick = function () { Homey.set('command', { do: 'pair', t: Date.now() }, function (err) { if (err) Homey.alert(err.message || err); }); };
+      $('devs').onclick = function (e) {
+        var b = e.target.closest('[data-unpair]'); if (!b) return;
+        Homey.confirm(b.getAttribute('data-name') + ' ontkoppelen? Het dashboard werkt daar dan niet meer.', 'warning', function (err, ok) {
+          if (ok) Homey.set('command', { do: 'unpair', id: b.getAttribute('data-unpair'), t: Date.now() }, function (err2) { if (err2) Homey.alert(err2.message || err2); });
+        });
+      };
+      $('unall').onclick = function () { Homey.confirm('Alle apparaten ontkoppelen? Je moet ze daarna opnieuw koppelen.', 'warning', function (e, ok) { if (ok) cmd('unpairAll', 'Alle apparaten zijn ontkoppeld.'); }); };
+      $('open').onclick = function () { if (link) Homey.openURL(link); };
       $('save').onclick = function () {
         var p = parseInt($('port').value, 10);
         if ($('port').value && (!(p > 1024 && p < 65536))) return Homey.alert('Kies een poort tussen 1025 en 65535');

@@ -7,6 +7,7 @@
  * - Stuurt live wijzigingen van apparaten door naar alle open dashboards.
  * - Bewaart de indeling en instellingen centraal: elk apparaat krijgt dezelfde.
  * - Houdt één Spotify-login bij en ververst zelf de toegangscode.
+ * - Laat alleen gekoppelde apparaten toe; koppelen gaat met een code uit de app-instellingen.
  */
 
 const Homey = require('homey');
@@ -25,7 +26,16 @@ const SCOPES = [
   'user-library-read', 'user-library-modify', 'user-follow-read', 'user-top-read',
 ].join(' ');
 
+const PAIR_MS = 10 * 60e3;        // zo lang is een koppelcode geldig
+const PAIR_TRIES = 5;             // verkeerde codes per apparaat…
+const PAIR_TRIES_TOTAL = 20;      // …en in totaal; daarna vervalt de code
+const COOKIE = 'tabletdash';
+// Voor een dashboard dat nog openstaat op een apparaat dat niet (meer) gekoppeld is: herladen, dan verschijnt het koppelscherm.
+const SSE_RELOAD = 'retry: 10000\ndata: {"t":"do","do":"reload"}\n\n';
+
 const b64url = buf => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const sha256 = s => crypto.createHash('sha256').update(String(s)).digest();
+const sameSecret = (a, b) => crypto.timingSafeEqual(sha256(a), sha256(b));
 
 /* Eenvoudige HTTP(S)-aanvraag met de ingebouwde modules (werkt op elke Node-versie). */
 function request(url, { method = 'GET', headers = {}, body } = {}) {
@@ -43,9 +53,9 @@ function request(url, { method = 'GET', headers = {}, body } = {}) {
     req.end();
   });
 }
-const readBody = req => new Promise((resolve, reject) => {
+const readBody = (req, max = 5e6) => new Promise((resolve, reject) => {
   const chunks = []; let size = 0;
-  req.on('data', c => { size += c.length; if (size > 5e6) { reject(new Error('Te groot')); req.destroy(); } else chunks.push(c); });
+  req.on('data', c => { size += c.length; if (size > max) { reject(new Error('Te groot')); req.destroy(); } else chunks.push(c); });
   req.on('end', () => resolve(Buffer.concat(chunks)));
   req.on('error', reject);
 });
@@ -59,6 +69,8 @@ class TabletDashboard extends Homey.App {
     this.localUrl = String(await this.homey.api.getLocalUrl()).replace(/\/+$/, '');
     this.token = await this.homey.api.getOwnerApiToken();
     this.html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+    this.pairHtml = fs.readFileSync(path.join(__dirname, 'public', 'koppelen.html'), 'utf8');
+    this.pairing = null;          // lopende koppelcode: { code, until, tries, by: { ip: aantal } }
 
     // Nieuwere versie van het dashboard van GitHub halen (valt terug op de meegeleverde versie).
     this.updateHtml();
@@ -106,8 +118,11 @@ class TabletDashboard extends Homey.App {
       if (cmd.do === 'resetLayout') { const st = { ...this.store }; delete st.dash; this.saveLayout(st); }
       if (cmd.do === 'update') this.updateHtml();
       if (cmd.do === 'selftest') this.selfTest().catch(err => this.error('Test:', err.message));
+      if (cmd.do === 'pair') this.startPairing();
+      if (cmd.do === 'unpair' && cmd.id) this.unpair(cmd.id);
+      if (cmd.do === 'unpairAll') this.unpair(null);
     }
-    if (key === 'spotify' || key === 'store' || key === 'command') this.updateStatus();
+    if (key === 'spotify' || key === 'store' || key === 'command' || key === 'devices') this.updateStatus();
   }
 
   updateStatus() {
@@ -121,6 +136,9 @@ class TabletDashboard extends Homey.App {
       pages: st.dash && Array.isArray(st.dash.pages) ? st.dash.pages.map(p => p.name) : [],
       source: this.htmlSource || 'ingebouwd',
       version: this.homey.manifest.version,
+      pairing: this.pairing ? { code: this.pairing.code, until: this.pairing.until } : null,
+      pairNote: this.pairNote || null,
+      devices: this.devices.map(({ id, name, created, seen }) => ({ id, name, created, seen })),
       at: Date.now(),
     });
   }
@@ -170,6 +188,73 @@ class TabletDashboard extends Homey.App {
     return /^(\d{1,3}\.){3}\d{1,3}$/.test(h) || h.includes(':') || /^[a-z0-9-]+$/.test(h) || h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.home.arpa');
   }
 
+  /* ---------- Toegang: alleen gekoppelde apparaten ----------
+     Koppelen gaat met een code uit de app-instellingen: 10 minuten geldig en voor één apparaat. Het apparaat krijgt dan een
+     eigen sleutel in een cookie. De app bewaart alleen de vingerafdruk van die sleutel, en je kunt elk apparaat los ontkoppelen. */
+  get devices() { return this.homey.settings.get('devices') || []; }     // [{ id, hash, name, created, seen }]
+  setDevices(list) { this.homey.settings.set('devices', list); }
+
+  /* Het gekoppelde apparaat dat deze aanvraag doet, of null. */
+  deviceOf(req) {
+    const m = String(req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + COOKIE + '=([\\w-]+)\\.([\\w-]+)(?:;|$)'));
+    const d = m && this.devices.find(x => x.id === m[1]);
+    if (!d || !sameSecret(d.hash, sha256(m[2]).toString('hex'))) return null;
+    if (Date.now() - d.seen > 60 * 60e3) this.setDevices(this.devices.map(x => (x.id === d.id ? { ...x, seen: Date.now() } : x)));
+    return { id: d.id, name: d.name, key: m[2] };
+  }
+  setCookie(res, id, key) {    // 400 dagen is het langste dat browsers toestaan; elk bezoek verlengt het
+    res.setHeader('Set-Cookie', `${COOKIE}=${id}.${key}; Max-Age=${400 * 86400}; Path=/; HttpOnly; SameSite=Lax`);
+  }
+
+  startPairing() {
+    this.stopPairing(null);
+    this.pairing = { code: String(crypto.randomInt(1e6)).padStart(6, '0'), until: Date.now() + PAIR_MS, tries: 0, by: {} };
+    this.pairTimer = this.homey.setTimeout(() => this.stopPairing(null), PAIR_MS);
+  }
+  stopPairing(note) {
+    if (this.pairTimer) this.homey.clearTimeout(this.pairTimer);
+    this.pairTimer = null; this.pairing = null; this.pairNote = note;
+    this.updateStatus();
+  }
+
+  async pair(req, res) {
+    let o = null; try { o = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch (err) { /* geen geldige aanvraag */ }
+    const p = this.pairing, ip = String(req.socket.remoteAddress);
+    if (!p || Date.now() > p.until) return this.json(res, 403, { error: 'Er is nu geen code geldig. Tik in de Homey-app op “Apparaat koppelen” voor een nieuwe.' });
+    const tooMany = 'Te vaak een verkeerde code. Vraag in de Homey-app een nieuwe aan.';
+    if ((p.by[ip] || 0) >= PAIR_TRIES) return this.json(res, 429, { error: tooMany });
+    if (!sameSecret(String((o && o.code) || '').replace(/\s/g, ''), p.code)) {
+      p.by[ip] = (p.by[ip] || 0) + 1; p.tries += 1;
+      if (p.tries >= PAIR_TRIES_TOTAL) this.stopPairing({ ok: false, text: 'Er is te vaak een verkeerde code geprobeerd. De code is daarom vervallen.' });
+      return this.json(res, 403, { error: p.by[ip] >= PAIR_TRIES ? tooMany : 'Die code klopt niet. Kijk in de Homey-app en probeer het opnieuw.' });
+    }
+    const id = crypto.randomBytes(6).toString('hex'), key = b64url(crypto.randomBytes(32)), now = Date.now();
+    const name = String(o.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40) || 'Apparaat';
+    this.stopPairing({ ok: true, text: `${name} is gekoppeld.` });      // een code werkt maar één keer
+    this.setDevices(this.devices.concat({ id, hash: sha256(key).toString('hex'), name, created: now, seen: now }));
+    this.setCookie(res, id, key);
+    return this.json(res, 200, { ok: true });
+  }
+
+  /* Eén apparaat ontkoppelen, of alle (id = null). Een open dashboard gaat meteen naar het koppelscherm. */
+  unpair(id) {
+    this.setDevices(id ? this.devices.filter(d => d.id !== id) : []);
+    for (const c of [...this.clients]) if (!id || c.deviceId === id) { this.clients.delete(c); try { c.end(SSE_RELOAD); } catch (err) { /* al dicht */ } }
+  }
+
+  /* Antwoord aan een apparaat dat niet gekoppeld is: het koppelscherm, en verder niets. */
+  refuse(req, res, p) {
+    if (p === '/' || p === '/index.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+      return res.end(this.pairHtml);
+    }
+    if (p === '/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); return res.end(SSE_RELOAD); }
+    if (p === '/version') return this.json(res, 200, { hash: 'koppelen' });      // anders dan de open versie: het dashboard herlaadt zichzelf
+    if (p === '/spotify/login' || p === '/spotify/callback') return this.redirect(res, '/');
+    return this.json(res, 401, { error: 'Dit apparaat is niet gekoppeld' });
+  }
+
   async handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
@@ -182,9 +267,14 @@ class TabletDashboard extends Homey.App {
     }
     if (!['GET', 'HEAD'].includes(req.method) && origin === 'null') return this.json(res, 403, { error: 'Niet toegestaan' });
 
-    if (p === '/' || p === '/index.html') return this.page(res);
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
-    if (p === '/events') return this.events(req, res);
+    if (p === '/pair' && req.method === 'POST') return this.pair(req, res);
+    // Alles hieronder is alleen voor gekoppelde apparaten.
+    const device = this.deviceOf(req);
+    if (!device) return this.refuse(req, res, p);
+
+    if (p === '/' || p === '/index.html') { this.setCookie(res, device.id, device.key); return this.page(res); }
+    if (p === '/events') return this.events(req, res, device);
     if (p.startsWith('/homey/api/')) return this.proxy(req, res, p.slice('/homey'.length) + url.search);
 
     if (p === '/store') {
@@ -207,8 +297,7 @@ class TabletDashboard extends Homey.App {
     if (p === '/client' && req.method === 'POST') {
       const info = JSON.parse((await readBody(req)).toString('utf8') || '{}');
       this.tablets = this.tablets || {};
-      const key = String(info.id || req.socket.remoteAddress).slice(0, 40);
-      this.tablets[key] = { ...info, ip: req.socket.remoteAddress, at: Date.now() };
+      this.tablets[device.id] = { ...info, name: device.name, ip: req.socket.remoteAddress, at: Date.now() };
       return this.json(res, 200, { ok: true });
     }
     if (p === '/flow/button' && req.method === 'POST') {
@@ -261,6 +350,7 @@ class TabletDashboard extends Homey.App {
       boosts: this.boosts,
       spotify: { clientId: sp.clientId || '', linked: !!sp.refresh },
       redirectUri: this.redirectUri(),
+      pairing: true,               // andere apparaten hebben een koppelcode nodig
     };
     const inject = `<script>window.HOMEY_APP=${JSON.stringify(cfg).replace(/</g, '\\u003c')};</script>`;
     const html = this.html.replace(/<head>/i, () => '<head>' + inject);   // functie: tekens als $' in een tekstkaart blijven gewoon tekst
@@ -359,7 +449,8 @@ class TabletDashboard extends Homey.App {
     try { const r = await request(DEFAULT_REDIRECT + 'index.html?t=' + Date.now()); add('Nieuwste dashboard (GitHub)', r.status === 200, r.status === 200 ? (this.htmlSource || '') : 'HTTP ' + r.status); } catch (e) { add('Nieuwste dashboard (GitHub)', false, e.message); }
     if (this.sp.refresh) { try { await this.spotifyToken(); add('Spotify', true, 'gekoppeld, toegangscode ververst'); } catch (e) { add('Spotify', false, e.message); } }
     else add('Spotify', !!this.sp.clientId, this.sp.clientId ? 'Client ID staat erin, nog niet ingelogd' : 'nog niet ingesteld');
-    const tabs = Object.values(this.tablets || {}).filter(t => Date.now() - t.at < 24 * 3600e3);
+    add('Gekoppelde apparaten', this.devices.length > 0, this.devices.map(d => d.name).join(', ') || 'nog geen — tik hierboven op “Apparaat koppelen”');
+    const tabs = Object.entries(this.tablets || {}).filter(([id, t]) => Date.now() - t.at < 24 * 3600e3 && this.devices.some(d => d.id === id)).map(([, t]) => t);
     if (!tabs.length) add('Tablets', false, 'nog geen dashboard geopend sinds de app startte');
     for (const t of tabs) {
       const min = Math.round((Date.now() - t.at) / 60e3);
@@ -437,7 +528,8 @@ class TabletDashboard extends Homey.App {
   }
 
   /* ---------- Live: Homey-socket → Server-Sent Events naar de dashboards ---------- */
-  events(req, res) {
+  events(req, res, device) {
+    res.deviceId = device.id;      // om de verbinding te sluiten als dit apparaat wordt ontkoppeld
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write(`data: ${JSON.stringify({ t: 'live', live: this.live, err: this.rtErr })}\n\n`);
     res.write(`data: ${JSON.stringify({ t: 'flowstate', ...this.flowState })}\n\n`);
