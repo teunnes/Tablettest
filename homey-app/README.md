@@ -78,12 +78,6 @@ Homey laat apps zijn tijdlijn niet lezen. Met één flow komen nieuwe meldingen 
 
 Meldingen van vóór deze flow komen er niet meer bij. De app bewaart de laatste 60.
 
-## Alles testen
-
-In de app-instellingen op je Homey staat de knop **Alles testen**. Die laat per onderdeel zien of het werkt
-(live-verbinding, flows, tijdlijn, wie is thuis, afvalkalender, stofzuiger-kamers, Spotify) en welke tablets
-het dashboard open hebben, met of Fully Kiosk de helderheid en spraak toestaat.
-
 ## Bijwerken
 
 Het dashboard haalt zelf elk uur de nieuwste versie van GitHub op; daarvoor hoef je niets te doen.

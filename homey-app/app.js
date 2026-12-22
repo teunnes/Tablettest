@@ -66,6 +66,7 @@ class TabletDashboard extends Homey.App {
     this.clients = new Set();
     this.pending = new Map();      // lopende Spotify-logins (nonce → verifier)
     this.live = false; this.rtErr = null;
+    this.homey.settings.unset('selftest');      // uitslag van de vroegere knop “Alles testen” (tot 1.5.0)
     this.localUrl = String(await this.homey.api.getLocalUrl()).replace(/\/+$/, '');
     this.token = await this.homey.api.getOwnerApiToken();
     this.html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
@@ -117,7 +118,6 @@ class TabletDashboard extends Homey.App {
       if (cmd.do === 'spotifyLogout') this.setSp({ refresh: null, access: null, expires: 0 });
       if (cmd.do === 'resetLayout') { const st = { ...this.store }; delete st.dash; this.saveLayout(st); }
       if (cmd.do === 'update') this.updateHtml();
-      if (cmd.do === 'selftest') this.selfTest().catch(err => this.error('Test:', err.message));
       if (cmd.do === 'pair') this.startPairing();
       if (cmd.do === 'unpair' && cmd.id) this.unpair(cmd.id);
       if (cmd.do === 'unpairAll') this.unpair(null);
@@ -294,12 +294,6 @@ class TabletDashboard extends Homey.App {
     }
 
     if (p === '/version') return this.json(res, 200, { hash: this.htmlHash, version: this.homey.manifest.version });
-    if (p === '/client' && req.method === 'POST') {
-      const info = JSON.parse((await readBody(req)).toString('utf8') || '{}');
-      this.tablets = this.tablets || {};
-      this.tablets[device.id] = { ...info, name: device.name, ip: req.socket.remoteAddress, at: Date.now() };
-      return this.json(res, 200, { ok: true });
-    }
     if (p === '/flow/button' && req.method === 'POST') {
       const { id } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
       const b = this.buttons().find(x => x.id === id); if (!b) return this.json(res, 404, { error: 'Knop onbekend' });
@@ -413,52 +407,6 @@ class TabletDashboard extends Homey.App {
   }
   async sweepBoosts() {
     for (const [id, b] of Object.entries(this.boosts)) if (Date.now() >= b.until) await this.boostStop(id).catch(err => this.error('Thermostaat terugzetten:', err.message));
-  }
-
-  /* ---------- Alles testen (knop in de app-instellingen) ---------- */
-  async selfTest() {
-    const results = [], add = (name, ok, detail) => results.push({ name, ok, detail: detail || '' });
-    const api = async path => {
-      const r = await request(this.localUrl + '/api' + path, { headers: { Authorization: 'Bearer ' + this.token } });
-      if (r.status !== 200) throw new Error('HTTP ' + r.status);
-      return JSON.parse(r.body.toString('utf8') || 'null');
-    };
-    this.homey.settings.set('selftest', { running: true, at: Date.now(), results: [] });
-    add('Webserver', !this.serverErr, this.serverErr || `poort ${this.port}`);
-    let devices = {};
-    try { devices = await api('/manager/devices/device'); add('Homey-apparaten lezen', true, Object.keys(devices).length + ' apparaten'); } catch (e) { add('Homey-apparaten lezen', false, e.message); }
-    add('Live-verbinding', this.live, this.live ? 'wijzigingen komen direct binnen' : (this.rtErr || 'niet verbonden') + ' — dashboard ververst dan elke 4 s');
-    try { const f = await api('/manager/flow/flow'); add('Flows lezen', true, Object.keys(f).length + ' flows (voor de knop- en espresso-tegel)'); } catch (e) { add('Flows lezen', false, e.message); }
-    const notes = this.notes.length;
-    add('Homey-tijdlijn', notes > 0, notes ? notes + (notes === 1 ? ' melding' : ' meldingen') + ' via een flow' : 'nog geen meldingen — maak een flow: als “Een notificatie is gemaakt”, dan “Zet een bericht op de tijdlijn”');
-    try { const u = Object.values(await api('/manager/users/user') || {}); add('Wie is thuis', true, u.map(x => x.name.split(' ')[0] + (x.present ? ' thuis' : ' weg')).join(', ') || 'geen gebruikers'); } catch (e) { add('Wie is thuis', false, e.message); }
-    try {
-      const t = Object.values(await api('/manager/flowtoken/flowtoken') || {});
-      const cals = [...new Set(t.map(x => (String(x.id || '').match(/ical_calendar_(.+)_today$/) || [])[1]).filter(Boolean))];
-      const waste = cals.filter(c => /afval|vuil|container|huisvuil|mijnafval|waste|gft|plastic/i.test(c));
-      add('Afvalkalender', waste.length > 0, !cals.length ? 'IcalCalendar-app niet gevonden'
-        : waste.length > 1 ? `${waste.length} afvalagenda's (${waste.join(', ')}) — kies op de afvaltegel via ✎ de juiste` : 'agenda\'s: ' + cals.join(', '));
-    } catch (e) { add('Afvalkalender', false, e.message); }
-    const vac = Object.values(devices).find(d => d.capabilitiesObj && d.capabilitiesObj.vacuumcleaner_state);
-    if (vac) {
-      try {
-        const id = `homey:device:${vac.id}:start_multi_room_cleaning_simple`, uri = `homey:device:${vac.id}`;
-        const r = await api(`/manager/flow/flowcardaction/${encodeURIComponent(uri)}/${encodeURIComponent(id)}/autocomplete?name=rooms&query=`);
-        const list = Array.isArray(r) ? r : (r && r.results) || [];
-        add('Stofzuiger-kamers', list.length > 0, list.length ? list.filter(x => /rooms:\d+$/.test(String(x.id))).map(x => String(x.name).replace(/\s*\(.*\)$/, '')).join(', ') : 'geen kamers');
-      } catch (e) { add('Stofzuiger-kamers', false, e.message); }
-    }
-    try { const r = await request(DEFAULT_REDIRECT + 'index.html?t=' + Date.now()); add('Nieuwste dashboard (GitHub)', r.status === 200, r.status === 200 ? (this.htmlSource || '') : 'HTTP ' + r.status); } catch (e) { add('Nieuwste dashboard (GitHub)', false, e.message); }
-    if (this.sp.refresh) { try { await this.spotifyToken(); add('Spotify', true, 'gekoppeld, toegangscode ververst'); } catch (e) { add('Spotify', false, e.message); } }
-    else add('Spotify', !!this.sp.clientId, this.sp.clientId ? 'Client ID staat erin, nog niet ingelogd' : 'nog niet ingesteld');
-    add('Gekoppelde apparaten', this.devices.length > 0, this.devices.map(d => d.name).join(', ') || 'nog geen — tik hierboven op “Apparaat koppelen”');
-    const tabs = Object.entries(this.tablets || {}).filter(([id, t]) => Date.now() - t.at < 24 * 3600e3 && this.devices.some(d => d.id === id)).map(([, t]) => t);
-    if (!tabs.length) add('Tablets', false, 'nog geen dashboard geopend sinds de app startte');
-    for (const t of tabs) {
-      const min = Math.round((Date.now() - t.at) / 60e3);
-      add('Tablet ' + (t.name || t.ip || ''), true, [t.fully ? 'Fully Kiosk' : 'browser', t.screen, t.fully ? (t.brightness ? 'helderheid ✓' : 'helderheid ✗') : '', t.tts ? 'spraak ✓' : 'spraak ✗', t.fully && !t.brightness ? '(zet in Fully: JavaScript-interface aan)' : '', min ? 'gezien ' + min + ' min geleden' : 'nu open'].filter(Boolean).join(' · '));
-    }
-    this.homey.settings.set('selftest', { running: false, at: Date.now(), results });
   }
 
   /* ---------- Tijdlijn ----------

@@ -2686,12 +2686,6 @@ async function pressButton(t, btn) {
 
 /* ---------- Onderhoud: tablet meldt wat hij kan, en herlaadt zichzelf bij een nieuwe versie ---------- */
 const tabletId = (() => { let id = LS.get('tabletId'); if (!id) { id = uid() + uid(); LS.set('tabletId', id); } return id; })();
-function reportClient() {
-  if (!APP || KLOK) return;
-  let bright = false; try { bright = typeof window.fully?.setScreenBrightness === 'function' && fully.getScreenBrightness?.() != null; } catch {}
-  appPost("/client", { id: tabletId, fully: !!window.fully, brightness: bright, tts: !!(window.fully?.textToSpeech || window.speechSynthesis),
-    screen: innerWidth + '×' + innerHeight, name: (() => { try { return window.fully?.getDeviceName?.() || ''; } catch { return ''; } })() }).catch(() => {});
-}
 const UPD = { base: APP ? APP.hash : null, pending: false };
 async function checkUpdate() {
   try {
@@ -2709,7 +2703,6 @@ function maybeReload() {
   if (quiet && (NIGHT.saver || idle)) { LS.set('reloadedAt', String(Date.now())); location.reload(); }
 }
 setInterval(checkUpdate, 15 * 60e3); setTimeout(checkUpdate, 20e3); setInterval(maybeReload, 60e3);
-setTimeout(reportClient, 3000); setInterval(reportClient, 30 * 60e3);
 
 /* ---------- Flowkaarten van de Homey-app: meldingen, pagina, nachtmodus, praten, knoppen ---------- */
 // night: de laatst bekende stand, zodat het scherm na herladen niet even fel wordt voordat de Homey-app zich meldt.
