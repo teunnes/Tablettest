@@ -1398,7 +1398,7 @@ function renderSheet(open) {
     if (rows.length) body += `<div class="caps">${rows.join('')}</div>`;
     const gc = s.cap && c[s.cap] ? s.cap : numericCaps(d).map(x => x.c).find(x => ['measure_power', 'measure_temperature', 'measure_pvf_power_now'].includes(x));
     if (gc) { const ch = HY.charts['sheet:' + d.id + gc];
-      body += `<div class="sheet-chart"><div class="muted">${esc(c[gc].title || gc)} · laatste 24 uur</div>${ch?.values?.length > 1 ? sparkline(ch.values) : '<div class="muted">Laden…</div>'}</div>`;
+      body += `<div class="sheet-chart"><div class="muted">${esc(c[gc].title || gc)} · laatste 24 uur</div>${ch?.values?.length > 1 ? sparkline(ch.values) : `<div class="muted">${ch?.done ? 'Geen verloop bekend' : 'Laden…'}</div>`}</div>`;
       if (!ch) loadSheetChart(d.id, gc); }
     html = `${sheetHead(esc(d.name.trim()))}<p class="muted" style="margin:-6px 0 12px">${esc(HY.zones?.[d.zone]?.name || '')}</p>${body}`;
   }
@@ -1418,8 +1418,7 @@ function renderSheet(open) {
 const EH = {};   // per meter: { at, imp: [{t, v}], exp, gas, err }
 async function loadEnergyHist(id) {
   EH[id] = { ...(EH[id] || {}), at: Date.now() };
-  const get = async cap => { try { const r = await homey(`/manager/insights/log/homey:device:${id}/${cap}/entry?resolution=last31Days`);
-    return (Array.isArray(r) ? r : r?.values || []).filter(x => x.v != null).map(x => ({ t: new Date(x.t), v: x.v })); } catch { return []; } };
+  const get = async cap => { try { return (await insights(id, cap, 'last31Days')).filter(x => x.v != null).map(x => ({ t: new Date(x.t), v: x.v })); } catch { return []; } };
   const d = dev(id), has = c => d?.capabilitiesObj?.[c];
   const [imp, exp, gas] = await Promise.all([get('meter_power.imported'), has('meter_power.exported') ? get('meter_power.exported') : [], has('meter_gas') ? get('meter_gas') : []]);
   EH[id] = { at: Date.now(), imp, exp, gas, err: imp.length ? null : 'Nog geen meetgegevens in Insights' };
@@ -1528,8 +1527,8 @@ function boostCheck() { const b = boostLocal(); if (b && Date.now() >= b.until &
 
 async function loadSheetChart(id, cap) {
   const key = 'sheet:' + id + cap; HY.charts[key] = { values: [] };
-  try { const r = await homey(`/manager/insights/log/homey:device:${id}/${cap}/entry?resolution=last24Hours`); HY.charts[key] = { values: Array.isArray(r) ? r : r?.values || [] }; }
-  catch { HY.charts[key] = { values: [] }; }
+  try { HY.charts[key] = { values: await insights(id, cap, 'last24Hours'), done: true }; }
+  catch { HY.charts[key] = { values: [], done: true }; }
   if (state.sheet?.id === id) renderSheet();
 }
 /* Schuifregelaars: tijdens schuiven max. 4x per seconde versturen, bij loslaten de eindwaarde. */
@@ -1987,14 +1986,26 @@ function sparkline(vals) {
     <path d="${d}L${X(xs[last])},${H}L${X(xs[0])},${H}Z" fill="var(--good)" opacity=".12"/>
     <path d="${d}" fill="none" stroke="var(--good)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
 }
+/* Verloop uit Homey Insights. Het vermogen van een apparaat (measure_power) bewaart Homey onder een andere naam: energy_power. */
+const LOG_NAME = {};       // per meting de naam die werkte
+async function insights(id, cap, resolution) {
+  const key = id + ':' + cap; let err;
+  for (const name of LOG_NAME[key] ? [LOG_NAME[key]] : cap === 'measure_power' ? ['energy_power', 'measure_power'] : [cap]) {
+    try {
+      const r = await homey(`/manager/insights/log/homey:device:${id}/${name}/entry?resolution=${resolution}`);
+      LOG_NAME[key] = name; return Array.isArray(r) ? r : r?.values || [];
+    } catch (e) { err = e; if (e.status !== 404) break; }
+  }
+  throw err;
+}
 async function loadChart(t, force = false) {
   if (!homeyOn() || !t.deviceId || !t.cap) return;
   const res = t.range || 'last6Hours', ch = HY.charts[t.id];
   if (!force && ch && ch.res === res && Date.now() - ch.at < 60e3) return;
   try {
-    const r = await homey(`/manager/insights/log/homey:device:${t.deviceId}/${t.cap}/entry?resolution=${res}`);
-    HY.charts[t.id] = { res, at: Date.now(), values: Array.isArray(r) ? r : (r?.values || []) };
-  } catch (e) { HY.charts[t.id] = { res, at: Date.now(), values: [], err: 'Geen Insights-data: ' + e.message }; }
+    const values = await insights(t.deviceId, t.cap, res);
+    HY.charts[t.id] = { res, at: Date.now(), values, err: values.length > 1 ? null : 'Nog geen metingen in deze periode' };
+  } catch (e) { HY.charts[t.id] = { res, at: Date.now(), values: [], err: e.status === 404 ? 'Homey bewaart van deze meting geen verloop' : 'Het verloop laden lukt niet: ' + e.message }; }
   refreshTiles(x => x.id === t.id);
 }
 setInterval(() => { if (state.view === 'home') curPage().tiles.filter(t => t.type === 'chart').forEach(t => loadChart(t)); }, 60e3);
