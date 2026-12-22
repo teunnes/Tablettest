@@ -2090,7 +2090,7 @@ const TILE = {
   },
   timeline: (t) => {
     const src = t.src || 'all';
-    const list = [...(src !== 'homey' ? EVENTS : []), ...(src !== 'local' ? NOTES.list : [])].sort((a, b) => b.t - a.t).slice(0, 30);
+    const list = mergeEvents(src !== 'homey' ? EVENTS : [], src !== 'local' ? NOTES.list : []).sort((a, b) => b.t - a.t).slice(0, 30);
     if (!list.length) return `<h3>Meldingen</h3><div class="muted" style="margin-top:.5rem">${!homeyOn() ? 'Koppel Homey bij Instellingen'
       : (src === 'homey' ? 'Nog geen meldingen uit Homey.' : 'Nog geen meldingen. Hier komen aanbellen, beweging, deuren, alarm, apparaten die klaar zijn en meldingen uit Homey.')
         + (src !== 'local' && APP?.notes && NOTES.denied ? ' Voor meldingen uit Homey maak je een flow: Als “Een notificatie is gemaakt”, dan “Zet een bericht op de tijdlijn”.' : '')}</div>`;
@@ -3030,6 +3030,37 @@ async function loadNotes(force) {
     NOTES.err = null; NOTES.direct = true;
   } catch (e) { NOTES.err = e.message; if (APP && e.status === 403) NOTES.denied = true; }
   refreshTiles(t => t.type === 'timeline');
+}
+/* Eén gebeurtenis, één regel. Homey meldt sommige dingen zelf ook (iemand is thuis); dan blijft de regel van het dashboard staan,
+   op het vroegste tijdstip. Bij twijfel blijven ze allebei staan. */
+function sameEvent(e, n) {
+  if (Math.abs(e.t - n.t) > 15 * 60e3) return false;
+  const plain = x => String(x || '').toLowerCase().replace(/[.!\s]+$/, ''), x = plain(n.text), own = plain(e.text);
+  if (x === own) return true;
+  if (e.user) {
+    if (!x.startsWith(own.split(' ')[0] + ' ')) return false;
+    const away = /\bweg\b|niet (meer )?thuis|vertrokken|verlaten|\bleft\b|\baway\b/.test(x), awake = /wakker|awake/.test(x);
+    return e.present === true ? !away && /\b(thuis|home)\b/.test(x) : e.present === false ? away : e.asleep ? !awake && /slaap|slapen|asleep/.test(x) : awake;
+  }
+  if (e.ic === 'bell') return /aangebeld|aan de deur/.test(x);
+  const done = /klaar|voltooid/, begin = /gestart|begint|begonnen/, name = plain(dev(e.dev)?.name).trim();
+  return !!name && x.includes(name) && ((done.test(own) && done.test(x)) || (begin.test(own) && begin.test(x)));
+}
+/* Een stofzuiger die binnen twee minuten weer stopt, heeft niet gezogen: dan allebei de regels weg. */
+function falseStart(e, own) {
+  if (e.ic !== 'vacuum') return false;
+  const starts = x => /:cleaning$/.test(x.key), me = starts(e);
+  return own.some(o => { if (o.dev !== e.dev || o.ic !== 'vacuum' || starts(o) === me) return false; const dt = me ? o.t - e.t : e.t - o.t; return dt >= 0 && dt < 120e3; });
+}
+function mergeEvents(own, notes) {
+  const list = own.filter(e => !falseStart(e, own)).map(e => ({ ...e }));
+  const rest = notes.filter((n, i) => {
+    if (notes.some((o, j) => j < i && o.text === n.text && Math.abs(o.t - n.t) < 5 * 60e3)) return false;
+    const e = list.filter(x => sameEvent(x, n)).sort((a, b) => Math.abs(a.t - n.t) - Math.abs(b.t - n.t))[0];
+    if (e) e.t = Math.min(e.t, n.t);
+    return !e;
+  });
+  return [...list, ...rest];
 }
 function whenText(t) {
   const d = new Date(t), now = new Date(), hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
