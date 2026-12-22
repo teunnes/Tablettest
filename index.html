@@ -2487,9 +2487,10 @@ function computeAlerts() {
     }
     if (k === 'alarm' && c.alarm_generic?.value) add(d.id + ':alarm', 'bad', `Alarm: ${n}`, d.id);
     if (k === 'doorbell' && (c.NTFY_MOTION_DETECTION?.value || c.NTFY_FACE_DETECTION?.value)) add(d.id + ':motion', 'info', c.NTFY_FACE_DETECTION?.value ? 'Persoon bij de voordeur' : 'Beweging bij de voordeur', d.id);
-    if (c.measure_battery && c.measure_battery.value != null && c.measure_battery.value <= 15 && k !== 'vacuum')
+    const stil = dash.mute?.includes(d.id);
+    if (!stil && c.measure_battery && c.measure_battery.value != null && c.measure_battery.value <= 15 && k !== 'vacuum')
       add(d.id + ':bat', 'warn', `${n}: batterij ${Math.round(c.measure_battery.value)}%`, d.id);
-    if (c.alarm_battery?.value) add(d.id + ':batalarm', 'warn', `${n}: batterij bijna leeg`, d.id);
+    if (!stil && c.alarm_battery?.value) add(d.id + ':batalarm', 'warn', `${n}: batterij bijna leeg`, d.id);
     if (['fridge', 'fridge_and_freezer'].includes(d.class) && c.measure_temperature?.value > 8) add(d.id + ':warm', 'bad', `${n} is ${num(c.measure_temperature.value)}°`, d.id);
     if (c.alarm_water?.value) add(d.id + ':water', 'bad', `Lekkage: ${n}`, d.id);
     if (c.alarm_smoke?.value) add(d.id + ':smoke', 'bad', `Rook: ${n}`, d.id);
@@ -2515,6 +2516,7 @@ function alertChips() {
   return out;
 }
 function renderAlerts() {
+  if (dash.mute) muteCheck();
   renderRail();
   if (state.sheet?.kind === 'alerts') renderAlertSheet();
   const el = $('#alerts'); if (!el) return;
@@ -2780,6 +2782,24 @@ async function setPresence(id, v) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('#modal [data-pres]'); if (b) { e.stopPropagation(); setPresence(b.dataset.pres, b.dataset.v); } }, true);
 
+/* Batterijmelding per apparaat uitzetten: sommige apparaten geven hun batterij niet goed door.
+   Geeft het apparaat later weer een volle batterij door, dan gaat de melding vanzelf weer aan. */
+function batterySheet(key) {
+  const id = key.split(':')[0], d = dev(id); if (!d) return dismissAlert(key);
+  state.sheet = null; openModal(`${sheetHead(esc(nick(d)) + ': batterij')}<div class="opt-grid">
+    <button class="opt" data-bat-day="${esc(key)}"><b>24 uur verbergen</b><span>Alleen op dit scherm</span></button>
+    <button class="opt" data-bat-mute="${esc(id)}"><b>Niet meer melden</b><span>Op al je schermen, tot hij weer een volle batterij doorgeeft</span></button></div>`);
+}
+function muteBattery(id, on) {
+  dash.mute = (dash.mute || []).filter(x => x !== id); if (on) dash.mute.push(id); if (!dash.mute.length) delete dash.mute;
+  saveDash(); renderAlerts();
+}
+function muteCheck() {
+  for (const id of dash.mute || []) {
+    const c = dev(id)?.capabilitiesObj, bat = c?.measure_battery?.value;
+    if (bat != null ? bat > 15 && !c.alarm_battery?.value : c?.alarm_battery?.value === false) muteBattery(id, false);
+  }
+}
 function dismissAlert(key) {
   dismissed[key] = Date.now() + 24 * 3600e3; saveDismissed(); renderAlerts();
 }
@@ -3800,6 +3820,9 @@ function renderSettings() {
     <button class="btn ghost" data-morning-now style="margin-top:6px">Ochtendscherm nu tonen</button>
     <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
       <button class="btn" id="save">Opslaan</button>${isLoggedIn() ? '<button class="btn ghost" id="logout">Spotify uitloggen</button>' : '<button class="btn ghost" data-setup>Spotify koppelen</button>'}</div>
+    ${dash.mute?.length ? `<h3>Uitgezette batterijmeldingen</h3>
+    <p class="sub">Tik om de melding weer aan te zetten.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">${dash.mute.map(id => `<button class="btn ghost" data-bat-on="${esc(id)}">${esc(dev(id) ? nick(dev(id)) : 'Onbekend apparaat')} weer melden</button>`).join('')}</div>` : ''}
     <h3>Indeling</h3>
     <p class="sub">${APP ? 'De indeling staat in de Homey-app en geldt voor al je apparaten.' : 'De indeling staat in deze browser. Met <b>Koppelcode tonen</b> (bovenaan) gaat hij mee naar een ander apparaat; exporteren kan ook.'}
       Tegels verplaatsen, vergroten of weghalen doe je met het potlood linksonder.</p>
@@ -3844,7 +3867,7 @@ function renderSettings() {
   };
   if ($('#oud')) $('#oud').onclick = () => { swapLayout(); renderSettings(); };
   $('#rst').onclick = () => { if (!confirm('Alle pagina\'s en tegels terugzetten naar de standaardindeling?')) return;
-    dash = { ...defaultDash(), oud: { pages: dash.pages } }; if (homeyOn() && HY.devices) autoLayout(); else saveDash(); toast('Indeling hersteld'); };
+    dash = { ...defaultDash(), ...(dash.mute ? { mute: dash.mute } : {}), oud: { pages: dash.pages } }; if (homeyOn() && HY.devices) autoLayout(); else saveDash(); toast('Indeling hersteld'); };
 }
 
 function renderSetup() {
@@ -3913,7 +3936,10 @@ document.addEventListener('click', async e => {
   }
   try {
     if (b.hasAttribute('data-setup')) { closeModal(); return renderSetup(); }
-    if (b.dataset.alertX) return dismissAlert(b.dataset.alertX);
+    if (b.dataset.alertX) return /:bat(alarm)?$/.test(b.dataset.alertX) ? batterySheet(b.dataset.alertX) : dismissAlert(b.dataset.alertX);
+    if (b.dataset.batDay) { closeModal(); return dismissAlert(b.dataset.batDay); }
+    if (b.dataset.batMute) { closeModal(); muteBattery(b.dataset.batMute, true); return toast('Uitgezet. Bij Instellingen zet je hem weer aan.'); }
+    if (b.dataset.batOn) { muteBattery(b.dataset.batOn, false); toast('De melding staat weer aan'); return renderSettings(); }
     if (b.dataset.alertDev) { const d = dev(b.dataset.alertDev); if (d) { if (kindOf(d) === 'doorbell') return doorbellPopup(d.id, false); return openDetail({ type: 'device', deviceId: d.id }); } return; }
     if (b.hasAttribute('data-bell-close')) { clearTimeout(dingTimer); return $('#bell')?.remove(); }
     if (b.dataset.bellQr) { try { await homey(`/manager/devices/device/${b.dataset.did}/capability/CMD_DOORBELL_QUICK_RESPONSE`, { method: 'PUT', body: { value: b.dataset.bellQr } }); toast('Bericht afgespeeld'); } catch (err) { toast(err.message, true); } return; }
