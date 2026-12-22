@@ -2208,7 +2208,11 @@ function applianceInfo(d) {
   }
   return null;
 }
-const VAC_NL = { cleaning: 'Aan het zuigen', stopped: 'Gepauzeerd', docked: 'In het dock', charging: 'Aan het laden' };
+/* Laatste schoonmaakbeurt van de stofzuiger. De Dreame-app geeft die sinds versie 1.1 apart door en zet de lopende tellers
+   na een beurt op nul; zolang er geen echte waarde is, tonen we niets. */
+const cleanText = (area, min) => area > 0 ? Math.round(area) + ' m²' + (min > 0 ? ' in ' + Math.round(min) + ' min' : '') : '';
+const lastClean = c => cleanText(c.dreame_last_clean_area?.value, c.dreame_last_clean_duration?.value) || cleanText(c.dreame_cleaned_area?.value, c.dreame_cleaning_time?.value);
+const VAC_NL = { cleaning: 'Aan het zuigen', spot_cleaning: 'Zuigt één plek', stopped: 'Gepauzeerd', docked: 'In het dock', charging: 'Aan het laden' };
 
 /* ---------- Slimme apparaat-tegels ---------- */
 function progressRing(p, size = 64) {
@@ -2224,11 +2228,11 @@ const SMART = {
     const room = c.dreame_current_room?.value, cleaning = st === 'cleaning';
     const warn = cleaning ? null : vacuumWarnings(d)[0];
     if (tileSize(t)[1] >= 4) {          // genoeg ruimte: ring met de accu (of de voortgang), meldingen, kamers en knoppen
-      const val = cleaning && prog != null ? prog : bat, last = c.dreame_cleaned_area?.value;
+      const val = cleaning && prog != null ? prog : bat, last = lastClean(c);
       return `<h3>${esc(t.label || nick(d))}</h3>
         <div class="ap"><div class="ring-wrap">${progressRing(val || 0)}<span>${I.vacuum}</span></div><div><div class="big">${val != null ? Math.round(val) + '%' : '–'}</div>
           <div class="sub2">${esc(VAC_NL[st] || st)}${cleaning && room && room !== '-' ? ', ' + esc(room) : ''}</div>
-          ${last != null && !cleaning ? `<div class="sub2">Laatst ${esc(last)} m² in ${esc(c.dreame_cleaning_time?.value ?? '?')} min</div>` : ''}</div></div>
+          ${last && !cleaning ? `<div class="sub2">Laatst ${esc(last)}</div>` : ''}</div></div>
         ${vacuumWarnings(d).slice(0, 2).map(w => `<div class="ap-w">${esc(w)}</div>`).join('')}${vacRoomChips(d, t)}
         <div class="ap-b">${cleaning ? `<button data-tact="vac" data-v="stopped" data-tid="${t.id}">Pauze</button>` : `<button data-tact="vac" data-v="cleaning" data-tid="${t.id}">Start</button>`}
           <button data-tact="vac" data-v="docked" data-tid="${t.id}">Naar dock</button></div>`;
@@ -2237,7 +2241,7 @@ const SMART = {
       <div class="big">${cleaning && prog != null ? prog + '%' : bat != null ? Math.round(bat) + '%' : '–'}</div>
       <div class="name">${esc(t.label || d.name)}</div>
       <div class="sub2 ${warn ? 'warn-t' : ''}">${esc(warn || (VAC_NL[st] || st) + (cleaning && room && room !== '-' ? ' · ' + room : cleaning ? '' : ' · accu'))}</div>
-      ${tileSpan(t)[1] >= 2 ? `<div class="sub2" style="margin-top:4px">${[c.dreame_cleaned_area?.value != null && !cleaning ? 'Laatst ' + c.dreame_cleaned_area.value + ' m² in ' + (c.dreame_cleaning_time?.value ?? '?') + ' min' : '', vacuumWarnings(d).length > 1 ? vacuumWarnings(d).length + ' meldingen' : ''].filter(Boolean).join(' · ')}</div>` + vacRoomChips(d, t) : ''}
+      ${tileSpan(t)[1] >= 2 ? `<div class="sub2" style="margin-top:4px">${[!cleaning && lastClean(c) ? 'Laatst ' + lastClean(c) : '', vacuumWarnings(d).length > 1 ? vacuumWarnings(d).length + ' meldingen' : ''].filter(Boolean).join(' · ')}</div>` + vacRoomChips(d, t) : ''}
       <div class="seg">${cleaning ? `<button data-tact="vac" data-v="stopped" data-tid="${t.id}">Pauze</button>` : `<button data-tact="vac" data-v="cleaning" data-tid="${t.id}">Start</button>`}
         <button data-tact="vac" data-v="docked" data-tid="${t.id}">Naar dock</button></div>`;
   },
@@ -2329,13 +2333,13 @@ function renderVacuumSheet(open) {
   const c = d.capabilitiesObj, st = c.vacuumcleaner_state?.value, cleaning = st === 'cleaning', v = VACR[d.id];
   const seg = (cap, opts) => c[cap]?.setable ? `<div class="seg wide">${opts.map(([id, l]) => `<button data-vcap="${cap}" data-v="${id}" aria-pressed="${c[cap].value === id}">${l}</button>`).join('')}</div>` : '';
   const bar = (label, cap) => c[cap]?.value == null ? '' : `<div class="vm"><span>${label}</span><i><b style="width:${c[cap].value}%;background:${c[cap].value <= 10 ? 'var(--hot)' : c[cap].value <= 25 ? 'var(--sun)' : 'var(--good)'}"></b></i><em class="${c[cap].value <= 10 ? 'bad' : ''}">${Math.round(c[cap].value)}%${c[cap].value <= 10 ? ' · vervangen' : ''}</em></div>`;
-  const tank = (label, cap, okv) => c[cap]?.value == null ? '' : `<div class="vm"><span>${label}</span><em class="${c[cap].value === okv ? 'ok' : 'bad'}">${esc(capTitle(d, cap, c[cap].value) === 'OK' ? 'In orde' : ({ installed: 'In orde', low_water: 'Bijna leeg', no_water: 'Leeg', full: 'Vol', not_installed: 'Niet geplaatst', not_installed_or_full: 'Vol of niet geplaatst' }[c[cap].value] || capTitle(d, cap, c[cap].value)))}</em></div>`;
+  const tank = (label, cap, okv) => c[cap]?.value == null ? '' : `<div class="vm"><span>${label}</span><em class="${c[cap].value === okv || c[cap].value === 'in_station' ? 'ok' : c[cap].value === 'checking' ? '' : 'bad'}">${esc(capTitle(d, cap, c[cap].value) === 'OK' ? 'In orde' : ({ installed: 'In orde', low_water: 'Bijna leeg', no_water: 'Leeg', full: 'Vol', not_installed: 'Niet geplaatst', not_installed_or_full: 'Vol of niet geplaatst' }[c[cap].value] || capTitle(d, cap, c[cap].value)))}</em></div>`;
   const warn = vacuumWarnings(d);
   const html = `${sheetHead(esc(d.name))}
     <div class="vac-top"><div class="vac-st"><b>${esc(VAC_NL[st] || st || '–')}</b>
       <span class="muted">${[c.measure_battery?.value != null ? ii('battery') + ' ' + Math.round(c.measure_battery.value) + '%' : '', cleaning && c.dreame_cleaning_progress?.value != null ? c.dreame_cleaning_progress.value + '% klaar' : '',
         cleaning && c.dreame_current_room?.value && c.dreame_current_room.value !== '-' ? 'nu: ' + esc(c.dreame_current_room.value) : '',
-        c.dreame_cleaned_area?.value != null ? (cleaning ? '' : 'laatst ') + c.dreame_cleaned_area.value + ' m² in ' + (c.dreame_cleaning_time?.value ?? '?') + ' min' : ''].filter(Boolean).join(' · ')}</span></div>
+        cleaning ? cleanText(c.dreame_cleaned_area?.value, c.dreame_cleaning_time?.value) : lastClean(c) ? 'laatst ' + lastClean(c) : ''].filter(Boolean).join(' · ')}</span></div>
       <div class="vac-btns">${cleaning ? `<button class="btn" data-vst="stopped">${ii('pause')} Pauze</button>` : `<button class="btn" data-vst="cleaning">${ii('play')} Hele huis</button>`}
         <button class="btn ghost" data-vst="docked">${ii('home')} Naar dock</button>${d.capabilitiesObj && v ? `<button class="btn ghost" data-vcard="vacuum_locate">${ii('vol')} Zoek</button>` : ''}</div></div>
     ${warn.length ? `<div class="vac-warn">${ii('warn')} ${warn.map(esc).join(' · ')}</div>` : ''}
