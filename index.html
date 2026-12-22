@@ -1014,24 +1014,40 @@ async function activeDeviceId() {
   return pick.id;
 }
 /* Na een actie even de (verouderde) antwoorden van Spotify negeren, zodat knoppen niet terugspringen */
-const hold = { until: 0, skipFrom: null, skipUntil: 0, volUntil: 0, vol: null };
+const hold = { until: 0, volUntil: 0, vol: null, old: new Set(), dir: '', skipAt: 0, skipUntil: 0, skipPos: 0 };
+/* Na volgende of vorige meldt Spotify soms nog seconden lang het oude nummer, of om en om het oude en het nieuwe.
+   De nummers waar je net vandaan komt (hold.old) tellen daarom een tijdje niet mee. */
+const SKIP_WAIT = 8000;
+const skipReset = () => { hold.skipUntil = 0; hold.old.clear(); };
+function staleAfterSkip(fresh, asked) {
+  if (Date.now() >= hold.skipUntil) return false;
+  if (asked < hold.skipAt || !fresh?.item) return true;                       // gevraagd voor de klik, of heel even geen nummer
+  return hold.old.has(fresh.item.id) && fresh.progress_ms + 1500 >= hold.skipPos;     // hetzelfde nummer dat opnieuw begint, mag wel
+}
 function holdFor(ms) { hold.until = Math.max(hold.until, Date.now() + ms); clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms + 100); }
 let skipChain = Promise.resolve();
 function skip(dir) {
   const p = state.player; if (!p?.item) return;
   navigator.vibrate?.(8);
-  hold.skipFrom = hold.skipFrom || p.item.id; hold.skipUntil = Date.now() + 3500;
-  if (dir === 'next' && state.queue?.length) { p.item = state.queue.shift(); }
+  const at = Date.now(); if (at >= hold.skipUntil || dir !== hold.dir) hold.old.clear();
+  hold.old.add(p.item.id); hold.dir = dir; hold.skipPos = currentPos(); hold.skipAt = at; hold.skipUntil = at + SKIP_WAIT;
+  if (dir === 'next' && state.queue?.length) { p.item = state.queue.shift(); hold.old.delete(p.item.id); }
   else document.querySelectorAll('.t-spotify, #mini, .player').forEach(el => el.classList.add('loading'));
   p.progress_ms = 0; lastPoll = Date.now(); p.is_playing = true;
   updateLive(); clearTimeout(pollTimer); pollTimer = setTimeout(poll, 700);
-  skipChain = skipChain.then(() => api('/me/player/' + dir, { method: 'POST' })).catch(() => { hold.skipFrom = null; poll(); });
+  skipChain = skipChain.then(() => api('/me/player/' + dir, { method: 'POST' }))
+    .then(() => { if (hold.skipAt === at && hold.skipUntil) hold.skipUntil = Math.max(hold.skipUntil, Date.now() + SKIP_WAIT); }).catch(() => { skipReset(); poll(); });
   return skipChain;
 }
 async function loadQueue() {
-  try { const q = await api('/me/player/queue', { quiet: true }); state.queue = (q?.queue || []).slice(0, 5); } catch { state.queue = []; }
+  try {
+    const q = await api('/me/player/queue', { quiet: true }), list = q?.queue || [], cur = state.player?.item?.id;
+    // loopt de wachtrij achter, dan staat het huidige nummer er nog in: alles tot en met dat nummer is al geweest
+    state.queue = list.slice(q?.currently_playing?.id === cur ? 0 : list.findIndex(x => x.id === cur) + 1).slice(0, 5);
+  } catch { state.queue = []; }
 }
 async function playContext(body) {
+  skipReset();
   const id = await activeDeviceId();
   await api('/me/player/play?device_id=' + encodeURIComponent(id), { method: 'PUT', body });
   setTimeout(poll, 600);
@@ -1101,17 +1117,19 @@ const act = {
 };
 
 /* ---------- Polling ---------- */
-let pollTimer, tickTimer, lastPoll = 0, lastTrackId = null, dragging = false;
+let pollTimer, tickTimer, pollSeen = 0, lastPoll = 0, lastTrackId = null, dragging = false;
 async function poll() {
   clearTimeout(pollTimer);
   if (!isLoggedIn()) return;
   let next = 4000;
+  const asked = Date.now(), again = ms => { clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms); };
   try {
     const fresh = await api('/me/player?additional_types=episode', { quiet: true });
     const now = Date.now();
-    if (now < hold.until) { pollTimer = setTimeout(poll, hold.until - now + 100); return; }
-    if (hold.skipFrom && now < hold.skipUntil && fresh?.item?.id === hold.skipFrom) { pollTimer = setTimeout(poll, 600); return; }
-    hold.skipFrom = null;
+    if (asked < pollSeen) return;                    // een later verzoek was eerder klaar
+    if (now < hold.until) return again(hold.until - now + 100);
+    if (staleAfterSkip(fresh, asked)) return again(now - hold.skipAt < 3000 ? 600 : 1200);
+    pollSeen = asked;
     document.querySelectorAll('.loading').forEach(el => el.classList.remove('loading'));
     if (now < hold.volUntil && fresh?.device) fresh.device.volume_percent = hold.vol;
     state.player = fresh; MUS.known = true;
