@@ -182,6 +182,7 @@
   .av.lg { width: 64px; height: 64px; font-size: 22px; }
   .badge.has-av .bi { width: auto; } .avs { display: inline-flex; } .avs .av + .av { margin-left: -6px; }
   .t-presence .person .av.sm { margin-right: 2px; }
+  .line-row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 0; border-bottom: 1px solid var(--line); } .line-row > svg { width: 26px; height: 26px; flex: none; color: var(--sub); } .line-row > span { flex: 1; min-width: 0; } .line-row .btn { flex: none; min-width: 84px; }
   .pp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
   .pp-card { background: var(--off); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
   .pp-head { display: flex; align-items: center; gap: 14px; } .pp-n { display: flex; flex-direction: column; gap: 4px; min-width: 0; } .pp-n b { font-size: 1.1875rem; }
@@ -1415,6 +1416,7 @@ function deviceChanged(id) {
   if (!changeRaf) changeRaf = requestAnimationFrame(() => {
     changeRaf = 0; const ids = new Set(changed); changed.clear();
     refreshTiles(t => tileDeps(t).some(d => ids.has(d)));
+    if (state.sheet?.kind === 'sleep') renderSleep();
     if (state.sheet && sheetDeps().some(d => ids.has(d))) { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => renderSheet(), 120); }
     renderAlerts();
   });
@@ -1453,7 +1455,7 @@ function openDetail(t) {
   else return;
   renderSheet(true);
 }
-const sheetDeps = () => !state.sheet || ['weather', 'people', 'morning', 'alerts'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'vacuum' ? [state.sheet.id] : state.sheet.kind === 'device' ? [state.sheet.id, ...roomSensors(dev(state.sheet.id)).map(d => d.id)] : zoneLights(state.sheet.id).map(d => d.id);
+const sheetDeps = () => !state.sheet || ['weather', 'people', 'morning', 'alerts', 'sleep'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'vacuum' ? [state.sheet.id] : state.sheet.kind === 'device' ? [state.sheet.id, ...roomSensors(dev(state.sheet.id)).map(d => d.id)] : zoneLights(state.sheet.id).map(d => d.id);
 function pct(v) { return Math.round((v ?? 0) * 100); }
 function lightControls(d, compact) {
   const c = d.capabilitiesObj, on = !!c.onoff?.value;
@@ -1474,6 +1476,7 @@ function renderSheet(open) {
   if (s.kind === 'vacuum') return renderVacuumSheet(open);
   if (s.kind === 'weather') return renderWeatherSheet(open);
   if (s.kind === 'people') return renderPeopleSheet(open);
+  if (s.kind === 'sleep') return renderSleep(open);
   if (s.kind === 'morning') return renderMorning(open);
   if (s.kind === 'alerts') return renderAlertSheet(open);
   if (!open && !$('#modal')) { state.sheet = null; return; }
@@ -2842,8 +2845,9 @@ function badgeTap(k) {
 }
 
 /* ---------- Vaste kolom: klok, weer en korte regels. Welke regels er staan kies je bij Bewerken → Linkerkolom. ---------- */
-const RAIL = { out: 'Weer', waste: 'Afval', home: 'Wie is thuis', lamps: 'Lampen', alarm: 'Alarm', in: 'Binnentemperatuur', power: 'Stroom van het net' };
-const railList = () => (Array.isArray(dash.rail) ? dash.rail : ['out', 'waste', 'home', 'lamps', 'alarm']).filter(k => RAIL[k]);
+const RAIL = { out: 'Weer', waste: 'Afval', home: 'Wie is thuis', sleep: 'Avondcheck (vanaf 21:00)', lamps: 'Lampen', alarm: 'Alarm', in: 'Binnentemperatuur', power: 'Stroom van het net' };
+// Een eerder gekozen lijst kent de avondcheck nog niet: die komt er dan bij, tot je de lijst opnieuw kiest.
+const railList = () => (Array.isArray(dash.rail) ? dash.railV >= 2 ? dash.rail : [...dash.rail, 'sleep'] : ['out', 'waste', 'home', 'sleep', 'lamps', 'alarm']).filter(k => RAIL[k]);
 const wxIcon = (code, day = 1) => code <= 1 ? (day ? I.sun : I.moon) : code === 2 ? I.part : code === 3 ? I.cloud : code <= 48 ? I.fog : code >= 95 ? I.storm : (code >= 71 && code <= 77) || code === 85 || code === 86 ? I.snow : I.rain;
 const homeZone = () => Object.values(HY.zones || {}).find(z => !z.parent);
 const lampsOn = groups => { const z = homeZone(); return z ? zoneLights(z.id).filter(d => capv(d, 'onoff') && (groups || !isGroup(d) || !groupMembers(d).length)) : []; };
@@ -2866,7 +2870,14 @@ const RAILLINE = {
     const h = us.filter(u => u.present), n = h.map(u => esc(u.name.split(' ')[0]));
     return `<div class="rl">${I.man}<button data-badge="home">${!h.length ? 'Niemand is thuis' : h.length === us.length && us.length > 2 ? 'Iedereen is thuis' : n.length === 1 ? n[0] + (h[0].asleep ? ' slaapt' : ' is thuis') : n.slice(0, -1).join(', ') + ' en ' + n.at(-1) + ' zijn thuis'}</button></div>`;
   },
+  sleep() {
+    const h = new Date().getHours(), us = Object.values(HY.users || {}).filter(u => u.enabled !== false);
+    if (!HY.devices || !(h >= 21 || h < 3) || (us.length && !us.some(u => u.present && !u.asleep))) return '';
+    const n = sleepList().length;
+    return `<div class="rl">${I.moon}<button data-sleep-open>Slaap lekker<small>${n ? n + (n === 1 ? ' ding' : ' dingen') + ' nog aan of open' : 'Alles is uit'}</small></button></div>`;
+  },
   lamps() {
+    if (railList().includes('sleep') && RAILLINE.sleep()) return '';      // 's avonds staan de lampen in de avondcheck
     if (!HY.devices || !homeZone() || !zoneLights(homeZone().id).length) return '';
     const n = lampsOn().length;
     return `<div class="rl quiet">${I.bulb}<span class="two"><button data-lamps>${n ? n + (n === 1 ? ' lamp aan' : ' lampen aan') : 'Alle lampen uit'}</button>${n ? '<button class="do" data-lamps-uit>Alles uit</button>' : ''}</span></div>`;
@@ -2895,7 +2906,7 @@ function railSettings() {
   openModal(`${sheetHead('Linkerkolom')}<p class="sub">De klok staat er altijd. Kies wat er nog meer onder komt; het geldt voor alle pagina's.</p>
     <div class="opt-list">${Object.entries(RAIL).map(([k, l]) => `<label class="chkrow"><input type="checkbox" data-rk="${k}" ${on.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>`);
   document.querySelectorAll('[data-rk]').forEach(cb => cb.onchange = () => {
-    dash.rail = [...document.querySelectorAll('[data-rk]')].filter(x => x.checked).map(x => x.dataset.rk); saveDash(); renderAlerts();
+    dash.rail = [...document.querySelectorAll('[data-rk]')].filter(x => x.checked).map(x => x.dataset.rk); dash.railV = 2; saveDash(); renderAlerts();
   });
 }
 async function setMood(id) {
@@ -2954,6 +2965,61 @@ async function setPresence(id, v) {
   renderPeopleSheet(); renderRail(); refreshTiles(t => ['presence', 'timeline'].includes(t.type));
 }
 document.addEventListener('click', e => { const b = e.target.closest('#modal [data-pres]'); if (b) { e.stopPropagation(); setPresence(b.dataset.pres, b.dataset.v); } }, true);
+
+/* ---------- Avondcheck: wat staat er nog aan of open? Eén knop zet alles uit. ---------- */
+const sleepFlow = () => (HY.flows || []).find(f => f.enabled !== false && /^(slaap\s*lekker|welterusten)/i.test((f.name || '').trim()));
+function sleepList() {
+  const devs = Object.values(HY.devices || {}).filter(d => d.available !== false), out = [], p = state.player, due = wasteDue(), lamps = lampsOn().length;
+  if (p?.is_playing && p.device) out.push({ k: 'music', ic: 'note', text: `Muziek speelt op ${p.device.name}`, btn: 'Pauze' });
+  devs.filter(d => capv(d, 'onoff') === true && (['tv', 'mediaplayer', 'settopbox', 'gameconsole'].includes(d.class) || kindOf(d) === 'coffee'))
+    .forEach(d => out.push({ k: 'dev', id: d.id, ic: iconName(d), text: `${d.name.trim()} staat aan`, btn: 'Uit' }));
+  if (lamps) out.push({ k: 'lamps', ic: 'bulb', text: lamps === 1 ? '1 lamp aan' : lamps + ' lampen aan', btn: 'Uit' });
+  // Een sensor die nog de naam van de fabriek heeft, noemen we naar zijn kamer.
+  devs.filter(d => d.class === 'sensor' && capv(d, 'alarm_contact') === true)
+    .forEach(d => out.push({ k: 'door', ic: 'door', text: `${(/sensor/i.test(d.name) && HY.zones?.[d.zone]?.name || d.name).trim()} staat open` }));
+  if (due && !due.done) out.push({ k: 'waste', ic: 'bin', text: `${due.names} moet nog buiten`, btn: 'Klaar' });
+  return out;
+}
+function openSleep() { state.sheet = { kind: 'sleep' }; renderSleep(true); }
+function renderSleep(open) {
+  const s = state.sheet; if (!s || s.kind !== 'sleep') return;
+  if (!open && !$('#modal')) { state.sheet = null; return; }
+  const list = sleepList(), off = list.filter(x => ['music', 'dev', 'lamps'].includes(x.k));
+  const html = `${sheetHead('Slaap lekker')}
+    ${list.length ? `<div>${list.map(x => `<div class="line-row">${I[x.ic]}<span><b>${esc(x.text)}</b></span>${x.btn ? `<button class="btn ghost" data-sleep="${x.k}" data-id="${esc(x.id || '')}" ${s.busy ? 'disabled' : ''}>${x.btn}</button>` : ''}</div>`).join('')}</div>`
+      : '<p class="sub">Alles is uit en dicht.</p>'}
+    ${off.length ? `<button class="btn" data-sleep="all" style="width:100%;margin-top:16px" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Bezig…' : 'Alles uit'}</button>` : ''}`;
+  const cur = $('#modal .sheet.slsheet');
+  if (cur) { if (cur._html !== html) { cur.innerHTML = html; cur._html = html; } return; }
+  openModal(html); const sh = $('#modal .sheet'); sh.classList.add('slsheet'); sh._html = html;
+}
+async function sleepDo(k, id) {
+  const s = state.sheet, list = sleepList(), has = x => list.some(y => y.k === x); if (s) { s.busy = true; renderSleep(); }
+  const left = () => sleepList().filter(x => ['music', 'dev', 'lamps'].includes(x.k)).length;
+  try {
+    const all = k === 'all', jobs = [];
+    if (k === 'waste') jobs.push(wasteDone(true));
+    if ((all || k === 'music') && has('music')) jobs.push(act.toggle());
+    list.filter(x => x.k === 'dev' && (all || (k === 'dev' && x.id === id))).forEach(x => jobs.push(setCap(x.id, 'onoff', false)));
+    if (all || k === 'lamps') {
+      // De eigen flow mag bepalen wat er 's nachts aan blijft. Lukt die niet, dan gaan de lampen hier uit.
+      const f = all && sleepFlow(); let done = false;
+      if (f) try { await homey(`/manager/flow/${f.adv ? 'advancedflow' : 'flow'}/${f.id}/trigger`, { method: 'POST' }); done = true; } catch { /* dan zelf */ }
+      if (!done) jobs.push(zoneSet(null, false, lampsOn(true)));
+    }
+    await Promise.allSettled(jobs);
+    if (all) { await new Promise(r => setTimeout(r, 1200)); await homeyPoll(); }
+  } finally {
+    if (s) s.busy = false; renderRail(); renderSleep();
+  }
+  if (k !== 'all' || left()) return;
+  toast('Alles is uit. Slaap lekker!');
+  if (!sleepList().length) setTimeout(() => { if (state.sheet === s) closeModal(); }, 2500);
+}
+document.addEventListener('click', e => {
+  const o = e.target.closest('[data-sleep-open]'), b = e.target.closest('#modal [data-sleep]'); if (!o && !b) return;
+  e.stopPropagation(); if (o) return openSleep(); sleepDo(b.dataset.sleep, b.dataset.id);
+}, true);
 
 /* Batterijmelding per apparaat uitzetten: sommige apparaten geven hun batterij niet goed door.
    Geeft het apparaat later weer een volle batterij door, dan gaat de melding vanzelf weer aan. */
