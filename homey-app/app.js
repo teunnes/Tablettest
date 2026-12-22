@@ -74,6 +74,7 @@ class TabletDashboard extends Homey.App {
 
     this.homey.setInterval(() => this.broadcast(null), 25e3);   // houdt verbindingen open
     this.homey.setInterval(() => this.sweepMessages(), 60e3);   // verlopen meldingen opruimen
+    this.homey.setInterval(() => this.sweepBoosts(), 30e3);     // thermostaat terugzetten na 'tijdelijk warmer'
     this.registerFlow();
     this.startRealtime().catch(err => { this.rtErr = err.message; this.error('Live:', err.message); });
   }
@@ -102,7 +103,7 @@ class TabletDashboard extends Homey.App {
     if (key === 'command') {
       const cmd = this.homey.settings.get('command') || {};
       if (cmd.do === 'spotifyLogout') this.setSp({ refresh: null, access: null, expires: 0 });
-      if (cmd.do === 'resetLayout') { const st = this.store; delete st.dash; this.homey.settings.set('store', st); }
+      if (cmd.do === 'resetLayout') { const st = { ...this.store }; delete st.dash; this.saveLayout(st); }
       if (cmd.do === 'update') this.updateHtml();
       if (cmd.do === 'selftest') this.selfTest().catch(err => this.error('Test:', err.message));
     }
@@ -133,6 +134,13 @@ class TabletDashboard extends Homey.App {
   get store() { return this.homey.settings.get('store') || {}; }
   get sp() { return this.homey.settings.get('spotify') || {}; }
   setSp(part) { this.homey.settings.set('spotify', { ...this.sp, ...part }); }
+  /* Indeling gewijzigd of gewist: het volgnummer (rev) ophogen en de andere tablets laten weten dat er een nieuwe is. */
+  saveLayout(st, from) {
+    st.rev = (st.rev || 0) + 1;
+    this.homey.settings.set('store', st);
+    this.broadcast({ t: 'dash', rev: st.rev, from: from || null });
+    return st.rev;
+  }
   redirectUri() { return this.homey.settings.get('redirectUri') || DEFAULT_REDIRECT; }
   accountsUrl() { return this.homey.settings.get('spotifyAccountsUrl') || 'https://accounts.spotify.com'; }
 
@@ -183,11 +191,15 @@ class TabletDashboard extends Homey.App {
       if (req.method === 'GET') return this.json(res, 200, this.store);
       if (req.method === 'PUT') {
         const part = JSON.parse((await readBody(req)).toString('utf8') || '{}');
-        const st = this.store;
-        if (part.dash && Array.isArray(part.dash.pages)) st.dash = part.dash;
+        const st = { ...this.store }, layout = !!(part.dash && Array.isArray(part.dash.pages));
         if (part.settings && typeof part.settings === 'object') st.settings = { ...(st.settings || {}), ...part.settings };
-        this.homey.settings.set('store', st);
-        return this.json(res, 200, { ok: true });
+        // Een tablet die met een oudere indeling werkt mag een nieuwere niet overschrijven: die krijgt de nieuwere terug.
+        // (Zonder rev is het een dashboard van vóór deze controle; dat werkt zoals het altijd deed.)
+        const conflict = layout && part.rev != null && part.rev !== (st.rev || 0);
+        if (layout && !conflict) { st.dash = part.dash; this.saveLayout(st, part.from); }
+        else this.homey.settings.set('store', st);
+        if (conflict) return this.json(res, 409, { error: 'De indeling is intussen op een ander apparaat gewijzigd', dash: st.dash || null, rev: st.rev || 0 });
+        return this.json(res, 200, { ok: true, rev: st.rev || 0 });
       }
     }
 
@@ -211,6 +223,13 @@ class TabletDashboard extends Homey.App {
       return this.json(res, 200, { ok: true });
     }
 
+    if ((p === '/boost/start' || p === '/boost/stop') && req.method === 'POST') {
+      const o = JSON.parse((await readBody(req)).toString('utf8') || '{}');
+      try { if (p === '/boost/start') await this.boostStart(o); else await this.boostStop(String(o.id || '')); }
+      catch (err) { return this.json(res, 400, { error: err.message, boosts: this.boosts }); }
+      return this.json(res, 200, { ok: true, boosts: this.boosts });
+    }
+
     if (p === '/spotify/status') return this.json(res, 200, { clientId: this.sp.clientId || '', linked: !!this.sp.refresh });
     if (p === '/spotify/client' && req.method === 'POST') {
       const { clientId } = JSON.parse((await readBody(req)).toString('utf8') || '{}');
@@ -221,7 +240,9 @@ class TabletDashboard extends Homey.App {
     if (p === '/spotify/login') return this.spotifyLogin(req, res);
     if (p === '/spotify/callback') return this.spotifyCallback(res, url.searchParams);
     if (p === '/spotify/token') {
-      try { return this.json(res, 200, await this.spotifyToken()); } catch (err) { return this.json(res, 401, { error: err.message }); }
+      // 401 alleen als er echt geen login (meer) is; bij een storing 503, zodat een tablet de koppeling met rust laat.
+      try { return this.json(res, 200, await this.spotifyToken()); }
+      catch (err) { return this.sp.refresh ? this.json(res, 503, { error: err.message }) : this.json(res, 401, { error: 'not_logged_in' }); }
     }
     if (p === '/spotify/logout' && req.method === 'POST') { this.setSp({ refresh: null, access: null, expires: 0 }); return this.json(res, 200, { ok: true }); }
 
@@ -236,11 +257,13 @@ class TabletDashboard extends Homey.App {
       version: this.homey.manifest.version,
       hash: this.htmlHash,
       store: this.store,
+      dashRev: this.store.rev || 0,
+      boosts: this.boosts,
       spotify: { clientId: sp.clientId || '', linked: !!sp.refresh },
       redirectUri: this.redirectUri(),
     };
     const inject = `<script>window.HOMEY_APP=${JSON.stringify(cfg).replace(/</g, '\\u003c')};</script>`;
-    const html = this.html.replace(/<head>/i, '<head>' + inject);
+    const html = this.html.replace(/<head>/i, () => '<head>' + inject);   // functie: tekens als $' in een tekstkaart blijven gewoon tekst
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(html);
   }
@@ -248,15 +271,57 @@ class TabletDashboard extends Homey.App {
   /* Doorgeven aan de lokale Homey Web API, met de sleutel van deze app. */
   async proxy(req, res, apiPath) {
     const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await readBody(req);
+    const r = await this.callHomey(req.method, apiPath, body);
+    res.writeHead(r.status, { 'Content-Type': r.headers['content-type'] || 'application/json', 'Cache-Control': 'no-store' });
+    res.end(r.body);
+  }
+  async callHomey(method, apiPath, body) {
     const send = () => request(this.localUrl + apiPath, {
-      method: req.method,
+      method,
       headers: { Authorization: 'Bearer ' + this.token, ...(body ? { 'Content-Type': 'application/json', 'Content-Length': body.length } : {}) },
       body,
     });
     let r = await send();
     if (r.status === 401) { this.token = await this.homey.api.getOwnerApiToken(); r = await send(); }
-    res.writeHead(r.status, { 'Content-Type': r.headers['content-type'] || 'application/json', 'Cache-Control': 'no-store' });
-    res.end(r.body);
+    return r;
+  }
+
+  /* ---------- Thermostaat tijdelijk warmer: de app onthoudt het en zet hem terug, ook als de tablet uit staat ---------- */
+  get boosts() { return this.homey.settings.get('boosts') || {}; }     // { apparaat-id: { prev, temp, until } }
+  setBoosts(b) { this.homey.settings.set('boosts', b); this.broadcast({ t: 'boosts', boosts: b }); }
+  /* Ingestelde temperatuur; null als het apparaat (of de thermostaatfunctie) niet meer bestaat. Gooit een fout bij een storing. */
+  async targetTemp(id) {
+    const r = await this.callHomey('GET', '/api/manager/devices/device/' + encodeURIComponent(id));
+    if (r.status === 404) return null;
+    if (r.status !== 200) throw new Error('Homey ' + r.status);
+    const d = JSON.parse(r.body.toString('utf8')), o = d.capabilitiesObj && d.capabilitiesObj.target_temperature;
+    return o && typeof o.value === 'number' ? o.value : null;
+  }
+  async setTargetTemp(id, value) {
+    const r = await this.callHomey('PUT', `/api/manager/devices/device/${encodeURIComponent(id)}/capability/target_temperature`, Buffer.from(JSON.stringify({ value })));
+    if (r.status < 200 || r.status > 299) throw new Error('de thermostaat reageert niet (' + r.status + ')');
+  }
+  async boostStart({ id, temp, min }) {
+    id = String(id || ''); temp = Number(temp); min = Number(min);
+    if (!id || !(temp >= 10 && temp <= 28) || !(min >= 1 && min <= 24 * 60)) throw new Error('Ongeldige temperatuur of tijd');
+    const cur = await this.targetTemp(id);
+    if (cur == null) throw new Error('Thermostaat niet gevonden');
+    if (cur >= temp) throw new Error(`De thermostaat staat al op ${String(cur).replace('.', ',')}°`);
+    // Eerst onthouden, dan pas warmer zetten: valt de app er precies tussenin uit, dan gaat hij straks toch terug.
+    this.setBoosts({ ...this.boosts, [id]: { prev: cur, temp, until: Date.now() + min * 60e3 } });
+    try { await this.setTargetTemp(id, temp); }
+    catch (err) { await this.boostStop(id).catch(() => {}); throw err; }   // misschien is hij tóch omgezet: dan weer terug
+  }
+  async boostStop(id) {
+    const b = this.boosts[id]; if (!b) return;
+    // Vanaf nu is hij afgelopen: lukt terugzetten even niet, dan probeert sweepBoosts het elke halve minuut opnieuw.
+    if (b.until > Date.now()) this.setBoosts({ ...this.boosts, [id]: { ...b, until: Date.now() } });
+    // Alleen terugzetten als niemand (of geen flow) de thermostaat intussen anders heeft gezet
+    if (await this.targetTemp(id) === b.temp) await this.setTargetTemp(id, b.prev);
+    const left = { ...this.boosts }; delete left[id]; this.setBoosts(left);
+  }
+  async sweepBoosts() {
+    for (const [id, b] of Object.entries(this.boosts)) if (Date.now() >= b.until) await this.boostStop(id).catch(err => this.error('Thermostaat terugzetten:', err.message));
   }
 
   /* ---------- Alles testen (knop in de app-instellingen) ---------- */
@@ -376,6 +441,9 @@ class TabletDashboard extends Homey.App {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write(`data: ${JSON.stringify({ t: 'live', live: this.live, err: this.rtErr })}\n\n`);
     res.write(`data: ${JSON.stringify({ t: 'flowstate', ...this.flowState })}\n\n`);
+    // Na een onderbreking kan de tablet iets gemist hebben: volgnummer van de indeling en 'tijdelijk warmer' meesturen.
+    res.write(`data: ${JSON.stringify({ t: 'dash', rev: this.store.rev || 0 })}\n\n`);
+    res.write(`data: ${JSON.stringify({ t: 'boosts', boosts: this.boosts })}\n\n`);
     this.clients.add(res);
     req.on('close', () => this.clients.delete(res));
   }

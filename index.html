@@ -694,20 +694,56 @@ const APP = window.HOMEY_APP || null;
 const SHARED_KEYS = ['preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'saverMin', 'saverNight', 'morningOn'];
 if (APP) {
   const st = APP.store || {};
-  if (st.dash) LS.set('dash', JSON.stringify(st.dash));
+  if (st.dash) {   // de indeling is gedeeld, maar op welke pagina je kijkt is per tablet
+    let page = 0; try { page = JSON.parse(LS.get('dash'))?.page || 0; } catch {}
+    LS.set('dash', JSON.stringify({ ...st.dash, page }));
+  } else if (APP.dashRev > 0) LS.del('dash');   // gewist via de Homey-app: de oude kopie op deze tablet ook weg
   Object.entries(st.settings || {}).forEach(([k, v]) => { if (SHARED_KEYS.includes(k)) LS.set(k, v); });
   if (APP.spotify?.clientId) LS.set('clientId', APP.spotify.clientId); else LS.del('clientId');
 }
-let appSaveTimer, appPending = {};
+let appSaveTimer, appPending = {}, appSending = Promise.resolve();
+/* Volgnummer van de indeling waar deze tablet mee werkt. null = Homey-app van vóór 1.3.1, die houdt geen volgnummer bij. */
+let dashRev = APP?.dashRev ?? null, dashNew = null;
 function appSave(part) {
   if (!APP) return;
   appPending = { ...appPending, ...part };
   clearTimeout(appSaveTimer);
-  appSaveTimer = setTimeout(() => {
-    const body = JSON.stringify(appPending); appPending = {};
-    fetch('/store', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }).catch(() => toast('Opslaan in de Homey-app mislukt', true));
-  }, 400);
+  appSaveTimer = setTimeout(() => { appSending = appSending.then(appSend); }, 400);   // na elkaar, zodat het volgnummer klopt
 }
+async function appSend() {
+  const part = appPending; appPending = {};
+  if (!Object.keys(part).length) return;
+  if (part.dash && dashRev != null) { part.rev = dashRev; part.from = tabletId; }
+  try {
+    const r = await fetch('/store', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(part) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 409) {
+      if (useDash(j.dash, j.rev)) toast('De indeling was op een ander apparaat gewijzigd. Die staat er nu; doe je wijziging zo nodig opnieuw.');
+      else appSave({ dash: part.dash });
+      return;
+    }
+    if (!r.ok) throw new Error();
+    if (part.dash && j.rev != null) dashRev = j.rev;
+  } catch { toast('Opslaan in de Homey-app mislukt', true); }
+}
+/* Indeling van de Homey-app overnemen. false = de app heeft er nog geen (net geïnstalleerd): dan houdt deze tablet de zijne. */
+function useDash(d, rev) {
+  dashRev = rev || 0; dashNew = null;
+  if (!d && !rev) return false;
+  delete appPending.dash;
+  const page = dash.page || 0;
+  dash = Array.isArray(d?.pages) && d.pages.length ? { ...d, page: Math.min(page, d.pages.length - 1) } : defaultDash();
+  savePage(); renderIfHome();
+  return true;
+}
+/* Een ander apparaat heeft de indeling gewijzigd (of gewist): ophalen, en overnemen zodra je hier niet aan het bewerken bent. */
+async function dashChanged(m) {
+  if (dashRev == null || m.from === tabletId || m.rev === dashRev) return;
+  try { const s = await (await fetch('/store', { cache: 'no-store' })).json(); dashNew = { dash: s.dash || null, rev: s.rev || 0 }; useDashNew(); } catch {}
+}
+// Staat er nog een eigen wijziging klaar, dan gaat die eerst: de Homey-app weigert hem, en dan volgt er een melding.
+function useDashNew() { if (dashNew && !state.edit && !DRAG.active && !appPending.dash) useDash(dashNew.dash, dashNew.rev); }
+const renderIfHome = () => { if (state.view === 'home' && !state.setup) renderHome(); };
 const appPost = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 // Naam (of deel ervan) van de speaker die de voorkeur heeft. Aan te passen via Instellingen.
 const preferredDevice = () => (LS.get('preferredDevice') || 'soundbar').toLowerCase();
@@ -793,7 +829,7 @@ async function tokenRequest(body) {
   const r = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error_description || j.error || 'Inloggen mislukt');
+  if (!r.ok) throw Object.assign(new Error(j.error_description || j.error || 'Inloggen mislukt'), { code: j.error });
   LS.set('access', j.access_token);
   LS.set('expires', String(Date.now() + (j.expires_in - 60) * 1000));
   if (j.refresh_token) LS.set('refresh', j.refresh_token);
@@ -820,25 +856,38 @@ let refreshing = null, appTok = null;
 async function accessToken() {
   if (APP) {
     if (appTok && Date.now() < appTok.exp) return appTok.tok;
-    const r = await fetch('/spotify/token'); if (!r.ok) throw new Error('not_logged_in');
-    const j = await r.json(); appTok = { tok: j.access_token, exp: j.expires_at - 30e3 }; return appTok.tok;
+    const r = await fetch('/spotify/token'), j = await r.json();
+    if (!r.ok) throw new Error(j.error);      // alleen 'not_logged_in' betekent dat er geen login meer is
+    appTok = { tok: j.access_token, exp: j.expires_at - 30e3 }; return appTok.tok;
   }
   if (LS.get('access') && Date.now() < Number(LS.get('expires'))) return LS.get('access');
   if (!LS.get('refresh')) throw new Error('not_logged_in');
   refreshing ??= tokenRequest({ grant_type: 'refresh_token', refresh_token: LS.get('refresh'), client_id: LS.get('clientId') })
+    .catch(e => { throw e.code === 'invalid_grant' ? new Error('not_logged_in') : e; })
     .finally(() => { refreshing = null; });
   await refreshing;
   return LS.get('access');
 }
+/* Zelf uitloggen (knop bij Instellingen): in de app-modus geldt dat voor alle apparaten. */
 function logout() {
-  if (APP) { if (APP.spotify) APP.spotify.linked = false; appTok = null; appPost('/spotify/logout').finally(render); return; }
-  ['access', 'refresh', 'expires'].forEach(LS.del); render();
+  if (APP) appPost('/spotify/logout').catch(() => {}).finally(loggedOut); else loggedOut();
+}
+/* Er is geen Spotify-login meer: alleen dit scherm bijwerken. */
+function loggedOut() {
+  appTok = null;
+  if (APP) { if (APP.spotify) APP.spotify.linked = false; } else ['access', 'refresh', 'expires'].forEach(LS.del);
+  render();
 }
 
 /* ---------- API ---------- */
 async function api(path, { method = 'GET', body, quiet = false } = {}) {
   let token;
-  try { token = await accessToken(); } catch { logout(); throw new Error('Niet ingelogd'); }
+  try { token = await accessToken(); }
+  catch (e) {
+    if (e.message === 'not_logged_in') { loggedOut(); throw new Error('Niet ingelogd'); }
+    // Internet of Spotify is even weg: de koppeling laten staan, de volgende keer lukt het weer.
+    const msg = 'Spotify is even niet bereikbaar'; if (!quiet) toast(msg, true); throw new Error(msg);
+  }
   const r = await fetch(path.startsWith('http') ? path : API + path, {
     method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined });
@@ -959,6 +1008,7 @@ let pollTimer, tickTimer, lastPoll = 0, lastTrackId = null, dragging = false;
 async function poll() {
   clearTimeout(pollTimer);
   if (!isLoggedIn()) return;
+  let next = 4000;
   try {
     const fresh = await api('/me/player?additional_types=episode', { quiet: true });
     const now = Date.now();
@@ -976,15 +1026,15 @@ async function poll() {
       try { state.liked = (await api('/me/tracks/contains?ids=' + id, { quiet: true }))?.[0] ?? null; } catch { state.liked = null; }
     }
     updateLive();
-  } catch (e) { /* toon niets bij poll-fouten */ }
-  pollTimer = setTimeout(poll, document.hidden ? 15000 : 4000);
+  } catch (e) { next = 15000; /* toon niets bij poll-fouten, wel wat rustiger opnieuw proberen */ }
+  pollTimer = setTimeout(poll, document.hidden ? 15000 : next);
 }
 function currentPos() {
   const p = state.player; if (!p?.item) return 0;
   return p.is_playing ? Math.min(p.progress_ms + (Date.now() - lastPoll), p.item.duration_ms) : p.progress_ms;
 }
 function tick() {
-  nightCheck();
+  nightCheck(); useDashNew();
   if (state.view === 'home') updateClock();
   const p = state.player;
   if (!p?.item) return;
@@ -999,7 +1049,7 @@ function tick() {
 // Ververs alleen de delen die 'live' zijn, zonder het hele scherm opnieuw op te bouwen.
 function updateLive() {
   if (state.setup) return;
-  if (state.view === 'player' && !state.detail) renderPlayer();
+  if (state.view === 'player' && !state.detail && !dragging) renderPlayer();   // niet hertekenen terwijl je een schuif vasthebt
   if (state.view === 'home') markQuickPlaying();
   renderMini();
 }
@@ -1056,7 +1106,10 @@ function defaultDash() {
 let dash;
 try { dash = JSON.parse(LS.get('dash')); } catch { dash = null; }
 if (!dash || !Array.isArray(dash.pages) || !dash.pages.length) dash = defaultDash();
-const saveDash = () => { LS.set('dash', JSON.stringify(dash)); appSave({ dash }); };
+dash.page = Math.min(Math.max(0, dash.page || 0), dash.pages.length - 1);
+/* Welke pagina je bekijkt blijft op dit apparaat; alleen de indeling zelf gaat naar de Homey-app. */
+const savePage = () => LS.set('dash', JSON.stringify(dash));
+const saveDash = () => { savePage(); const { page, ...shared } = dash; appSave({ dash: shared }); };
 const curPage = () => dash.pages[Math.min(dash.page || 0, dash.pages.length - 1)];
 const findTile = id => { for (const p of dash.pages) { const t = p.tiles.find(x => x.id === id); if (t) return t; } return null; };
 
@@ -1138,6 +1191,8 @@ async function homeyRealtime() {
       else if (m.t === 'flowstate') flowState(m);
       else if (m.t === 'msg') flowMessage(m.msg);
       else if (m.t === 'do') flowDo(m);
+      else if (m.t === 'dash') dashChanged(m);
+      else if (m.t === 'boosts') { BOOSTS = m.boosts || {}; if (state.sheet) renderSheet(); }
     };
     es.onerror = () => { RT.err = 'verbinding met de Homey-app weg'; setLive(false); };
     return;
@@ -1223,7 +1278,7 @@ function openDetail(t) {
   else return;
   renderSheet(true);
 }
-const sheetDeps = () => !state.sheet || ['weather', 'people'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'vacuum' ? [state.sheet.id] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
+const sheetDeps = () => !state.sheet || ['weather', 'people', 'morning'].includes(state.sheet.kind) ? [] : state.sheet.kind === 'vacuum' ? [state.sheet.id] : state.sheet.kind === 'device' ? [state.sheet.id] : zoneLights(state.sheet.id).map(d => d.id);
 function pct(v) { return Math.round((v ?? 0) * 100); }
 function lightControls(d, compact) {
   const c = d.capabilitiesObj, on = !!c.onoff?.value;
@@ -1244,6 +1299,7 @@ function renderSheet(open) {
   if (s.kind === 'vacuum') return renderVacuumSheet(open);
   if (s.kind === 'weather') return renderWeatherSheet(open);
   if (s.kind === 'people') return renderPeopleSheet(open);
+  if (s.kind === 'morning') return renderMorning(open);
   if (!open && !$('#modal')) { state.sheet = null; return; }
   if (state.sheetDrag) return;          // niet verversen tijdens het schuiven
   let html;
@@ -1369,30 +1425,49 @@ function energyPrices() {
   dash.prices = imp == null ? null : { imp, exp: exp || 0, gas: gas || 0 }; saveDash(); renderSheet();
 }
 
-/* ---------- Thermostaat: tijdelijk warmer, daarna terug naar wat het was ---------- */
-const boostGet = () => { try { return JSON.parse(LS.get('boost') || 'null'); } catch { return null; } };
+/* ---------- Thermostaat: tijdelijk warmer, daarna terug naar wat het was ----------
+   De Homey-app (vanaf 1.3.1) onthoudt het en zet de thermostaat terug, ook als dit scherm dan dicht is.
+   Zonder die app (BOOSTS = null) houdt dit apparaat het zelf bij, en moet het dashboard dus open blijven. */
+let BOOSTS = APP?.boosts || null;
+const boostLocal = () => { try { return JSON.parse(LS.get('boost') || 'null'); } catch { return null; } };
+const boostGet = id => { if (BOOSTS?.[id]) return BOOSTS[id]; const b = boostLocal(); return b?.id === id ? b : null; };
+async function boostPost(what, body) {
+  const r = await appPost('/boost/' + what, body), j = await r.json().catch(() => ({}));
+  if (j.boosts) BOOSTS = j.boosts;
+  if (!r.ok) throw new Error(j.error || 'Homey-app ' + r.status);
+}
 function boostHTML(d) {
-  const b = boostGet(), temp = dash.boostTemp ?? 19;
-  if (b && b.id === d.id) return `<div class="boost on">🔥 Warmer tot ${new Date(b.until).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}, daarna terug naar ${num(b.prev)}°
-    <button data-boost-stop>Nu stoppen</button></div>`;
+  const b = boostGet(d.id), temp = dash.boostTemp ?? 19;
+  if (b) return `<div class="boost on">🔥 Warmer tot ${new Date(b.until).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}, daarna terug naar ${num(b.prev)}°
+    <button data-boost-stop data-did="${d.id}">Nu stoppen</button></div>`;
   return `<div class="boost">Tijdelijk warmer (${num(temp)}°): <button data-boost="60" data-did="${d.id}">1 uur</button><button data-boost="120" data-did="${d.id}">2 uur</button>
     <button data-boost-temp style="background:transparent;color:inherit;font-weight:500;padding:8px 6px" aria-label="Temperatuur kiezen">⚙︎</button></div>`;
 }
 async function boostStart(id, min) {
   const d = dev(id); if (!d) return; const cur = capv(d, 'target_temperature'), temp = dash.boostTemp ?? 19;
   if (cur >= temp) return toast(`De thermostaat staat al op ${num(cur)}°`);
-  LS.set('boost', JSON.stringify({ id, prev: cur, temp, until: Date.now() + min * 60e3 }));
-  await setCap(id, 'target_temperature', temp); toast(`${min / 60} uur warmer: ${num(temp)}°`); renderSheet();
+  if (BOOSTS) {
+    try { await boostPost('start', { id, temp, min }); applyCap(id, 'target_temperature', temp); if (boostLocal()?.id === id) LS.del('boost'); }
+    catch (e) { toast('Warmer zetten lukt niet: ' + e.message, true); return renderSheet(); }
+  } else {
+    LS.set('boost', JSON.stringify({ id, prev: cur, temp, until: Date.now() + min * 60e3 }));
+    await setCap(id, 'target_temperature', temp);
+  }
+  toast(`${min / 60} uur warmer: ${num(temp)}°`); renderSheet();
 }
-async function boostStop(now) {
-  const b = boostGet(); if (!b) return; LS.del('boost');
-  const d = dev(b.id);
+async function boostStop(id, now) {
+  const b = boostGet(id); if (!b) return;
   // Alleen terugzetten als niemand (of geen flow) de thermostaat intussen anders heeft gezet
-  if (d && capv(d, 'target_temperature') === b.temp) await setCap(b.id, 'target_temperature', b.prev);
-  if (now) toast('Terug naar ' + num(b.prev) + '°');
+  const same = capv(dev(id), 'target_temperature') === b.temp;
+  try {
+    if (BOOSTS?.[id]) await boostPost('stop', { id });
+    else { if (same) await homey(`/manager/devices/device/${id}/capability/target_temperature`, { method: 'PUT', body: { value: b.prev } }); LS.del('boost'); }
+  } catch (e) { if (now) toast('Terugzetten lukt niet: ' + e.message, true); return renderSheet(); }   // blijft onthouden: straks opnieuw
+  if (same) applyCap(id, 'target_temperature', b.prev);
+  if (now) toast(same ? 'Terug naar ' + num(b.prev) + '°' : 'Gestopt. De thermostaat was al anders gezet.');
   renderSheet();
 }
-function boostCheck() { const b = boostGet(); if (b && Date.now() >= b.until && HY.devices) boostStop(false); }
+function boostCheck() { const b = boostLocal(); if (b && Date.now() >= b.until && HY.devices) boostStop(b.id, false); }
 
 async function loadSheetChart(id, cap) {
   const key = 'sheet:' + id + cap; HY.charts[key] = { values: [] };
@@ -2124,14 +2199,16 @@ function wasteDue() {
   const W = wasteFor(cal), h = new Date().getHours(), on = day => W.upcoming ? W.upcoming.filter(w => wasteDay(w.start) === day) : day === 'morgen' ? W.tomorrow : W.today;
   const when = h >= 16 ? 'morgen' : h < 9 ? 'vandaag' : null; if (!when) return null;
   const items = on(when); if (!items.length) return null;
-  const v = wasteVar(), day = new Date().toDateString();
-  return { items, when, names: [...new Set(items.map(w => w.name))].join(' + '), done: v ? !!v.value : LS.get('wasteDone') === day, varId: v?.id };
+  // Zonder Homey-variabele onthouden we de ophaaldag zelf: 's avonds afgevinkt geldt dan ook nog de volgende ochtend.
+  const v = wasteVar(), pick = new Date(); if (when === 'morgen') pick.setDate(pick.getDate() + 1);
+  const day = pick.toDateString();
+  return { items, when, day, names: [...new Set(items.map(w => w.name))].join(' + '), done: v ? !!v.value : LS.get('wasteDone') === day, varId: v?.id };
 }
 async function wasteDone(val = true) {
   const due = wasteDue(); if (!due) return;
   try {
     if (due.varId) { await homey(`/manager/logic/variable/${due.varId}`, { method: 'PUT', body: { value: val } }); VARS.list[due.varId].value = val; }
-    else if (val) LS.set('wasteDone', new Date().toDateString()); else LS.del('wasteDone');
+    else if (val) LS.set('wasteDone', due.day); else LS.del('wasteDone');
     toast(val ? `Afgevinkt: ${due.names} staat buiten` : 'Afvinken ongedaan gemaakt');
   } catch (e) { toast('Afvinken lukt niet: ' + e.message, true); }
   renderAlerts(); refreshTiles(t => t.type === 'waste');
@@ -2207,7 +2284,7 @@ HOMEY_TYPES.push('energy', 'solar');
 /* ---------- "Nu belangrijk" ---------- */
 let dismissed; try { dismissed = JSON.parse(LS.get('dismissed') || '{}'); } catch { dismissed = {}; }
 function computeAlerts() {
-  const out = [], add = (key, level, text, devId) => { if (dismissed[key]) return; out.push({ key, level, text, devId }); };
+  const out = [], now = Date.now(), add = (key, level, text, devId) => { if (dismissed[key] > now) return; out.push({ key, level, text, devId }); };
   for (const d of Object.values(HY.devices || {})) {
     const c = d.capabilitiesObj || {}, k = kindOf(d), n = d.name.trim();
     if (k === 'lgwasher' || k === 'homeconnect') {
@@ -2284,11 +2361,12 @@ setInterval(checkUpdate, 15 * 60e3); setTimeout(checkUpdate, 20e3); setInterval(
 setTimeout(reportClient, 3000); setInterval(reportClient, 30 * 60e3);
 
 /* ---------- Flowkaarten van de Homey-app: meldingen, pagina, nachtmodus, praten, knoppen ---------- */
-const FLOW = { messages: [], night: 'auto', seenPopup: new Set() };
+// night: de laatst bekende stand, zodat het scherm na herladen niet even fel wordt voordat de Homey-app zich meldt.
+const FLOW = { messages: [], night: APP && LS.get('flowNight') || 'auto', seenPopup: new Set() };
 const FM_ICON = { info: 'ℹ️', washer: '🧺', dryer: '🌀', dishwasher: '🍽️', trash: '🗑️', bell: '🔔', door: '🚪', alarm: '🚨', package: '📦', car: '🚗', rain: '🌧️', sun: '☀️', energy: '⚡', heart: '❤️' };
 function flowState(m) {
   const before = new Set(FLOW.messages.map(x => x.id));
-  FLOW.messages = m.messages || []; const nightChanged = FLOW.night !== (m.night || 'auto'); FLOW.night = m.night || 'auto';
+  FLOW.messages = m.messages || []; const nightChanged = FLOW.night !== (m.night || 'auto'); FLOW.night = m.night || 'auto'; LS.set('flowNight', FLOW.night);
   FLOW.messages.filter(x => !before.has(x.id) && x.mode === 'popup' && !FLOW.seenPopup.has(x.id) && Date.now() - x.at < 10 * 60e3).forEach(showFlowPopup);
   if (!FLOW.messages.some(x => x.id === $('#fmpop')?.dataset.id)) $('#fmpop')?.remove();
   renderAlerts(); updateSaver();
@@ -2326,11 +2404,11 @@ document.addEventListener('click', e => {
   const eh = e.target.closest('[data-eh]'); if (eh) { e.stopPropagation(); if (state.sheet) { state.sheet.eh = eh.dataset.eh; renderSheet(); } return; }
   if (e.target.closest('[data-eprices]')) { e.stopPropagation(); return energyPrices(); }
   const bo = e.target.closest('[data-boost]'); if (bo) { e.stopPropagation(); return boostStart(bo.dataset.did, Number(bo.dataset.boost)); }
-  if (e.target.closest('[data-boost-stop]')) { e.stopPropagation(); return boostStop(true); }
+  const bs = e.target.closest('[data-boost-stop]'); if (bs) { e.stopPropagation(); return boostStop(bs.dataset.did, true); }
   if (e.target.closest('[data-boost-temp]')) { e.stopPropagation(); const n = prompt('Naar welke temperatuur moet "warmer" de thermostaat zetten?', String(dash.boostTemp ?? 19));
     const v = Number(String(n || '').replace(',', '.')); if (n != null && v >= 10 && v <= 28) { dash.boostTemp = v; saveDash(); renderSheet(); } return; }
   if (e.target.closest('[data-morning-now]')) { e.stopPropagation(); if (state.view !== 'home') go('home'); return setTimeout(() => openMorning(true), 400); }
-  if (e.target.closest('[data-morning-off]')) { e.stopPropagation(); LS.set('morningOn', 'off'); closeModal(); return toast('Ochtendscherm uit. Aanzetten kan via Instellingen.'); }
+  if (e.target.closest('[data-morning-off]')) { e.stopPropagation(); LS.set('morningOn', 'off'); appSave({ settings: { morningOn: 'off' } }); closeModal(); return toast('Ochtendscherm uit. Aanzetten kan via Instellingen.'); }
   const x = e.target.closest('[data-fm-x]'); if (x) { e.stopPropagation(); return dismissFlow(x.dataset.fmX); }
   const k = e.target.closest('[data-fm-keep]'); if (k) { e.stopPropagation(); $('#fmpop')?.remove(); return renderAlerts(); }
   const c = e.target.closest('[data-fm]'); if (c) { e.stopPropagation(); const msg = FLOW.messages.find(m => m.id === c.dataset.fm); if (msg) showFlowPopup(msg); }
@@ -2548,7 +2626,7 @@ function diffEvents(oldD, newD) {
 /* ---------- Voorstel-pagina voor het huishouden ---------- */
 async function addChorePage() {
   const ex = dash.pages.findIndex(p => p.name === 'Huishouden');
-  if (ex >= 0) { dash.page = ex; saveDash(); closeModal(); toast('De pagina Huishouden bestaat al'); return renderHome(); }
+  if (ex >= 0) { dash.page = ex; savePage(); closeModal(); toast('De pagina Huishouden bestaat al'); return renderHome(); }
   const devs = Object.values(HY.devices || {}), tiles = [], t = o => tiles.push({ id: uid(), size: '1x1', ...o });
   devs.filter(d => ['lgwasher', 'homeconnect'].includes(kindOf(d))).forEach(d => t({ type: 'device', deviceId: d.id, size: '2x1' }));
   devs.filter(d => kindOf(d) === 'vacuum').forEach(d => t({ type: 'device', deviceId: d.id, size: '2x2' }));
@@ -2769,7 +2847,7 @@ function editAction(kind, id) {
 }
 function dashAction(kind) {
   if (kind === 'edit') { state.edit = true; return renderHome(); }
-  if (kind === 'done') { state.edit = false; saveDash(); return renderHome(); }
+  if (kind === 'done') { state.edit = false; if (dashNew) useDashNew(); else saveDash(); return renderHome(); }   // elke wijziging is al bewaard
   if (kind === 'add') return openPicker();
   if (kind === 'badges') return badgeSettings();
   if (kind === 'addpage') { const n = prompt('Naam van de nieuwe pagina:', 'Pagina ' + (dash.pages.length + 1)); if (!n) return;
@@ -3012,14 +3090,14 @@ function autoLayout() {
   if (state.view === 'home' && !state.edit) renderHome();
 }
 
-/* Swipen tussen pagina's */
+/* Swipen tussen pagina's (alleen op het dashboard zelf, niet in een venster dat eroverheen ligt) */
 let swipeX = null, swipeY = null;
-document.addEventListener('touchstart', e => { if (state.view === 'home' && !state.edit) { swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY; } }, { passive: true });
+document.addEventListener('touchstart', e => { swipeX = null; if (state.view === 'home' && !state.edit && e.target.closest?.('#main')) { swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY; } }, { passive: true });
 document.addEventListener('touchend', e => {
   if (swipeX == null) return;
   const dx = e.changedTouches[0].clientX - swipeX, dy = e.changedTouches[0].clientY - swipeY; swipeX = null;
   if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5 && dash.pages.length > 1) {
-    dash.page = (dash.page + (dx < 0 ? 1 : -1) + dash.pages.length) % dash.pages.length; saveDash();
+    dash.page = (dash.page + (dx < 0 ? 1 : -1) + dash.pages.length) % dash.pages.length; savePage();
     const m = $('#main'); m.classList.add('anim'); renderHome(); setTimeout(() => m.classList.remove('anim'), 320);
   }
 }, { passive: true });
@@ -3206,13 +3284,20 @@ function renderPlayer() {
   </div>`;
   const seek = $('#seek');
   seek.addEventListener('input', () => { dragging = true; seek.style.setProperty('--p', seek.value / dur * 100 + '%'); $('#cur').textContent = fmt(+seek.value); });
-  seek.addEventListener('change', async () => { await act.seek(+seek.value); dragging = false; poll(); });
+  seek.addEventListener('change', () => { const ms = +seek.value;
+    dragging = false; if (state.player) { state.player.progress_ms = ms; lastPoll = Date.now(); }     // meteen tonen, en even niet terugspringen
+    holdFor(1500); act.seek(ms).catch(() => { hold.until = 0; poll(); }); });
   const v = $('#vol');
   if (v) {
-    v.addEventListener('input', () => { v.style.setProperty('--p', v.value + '%'); v.nextElementSibling.textContent = v.value + '%'; });
-    v.addEventListener('change', async () => { await act.volume(+v.value); poll(); });
+    v.addEventListener('input', () => { dragging = true; v.style.setProperty('--p', v.value + '%'); v.nextElementSibling.textContent = v.value + '%'; });
+    v.addEventListener('change', async () => { const n = +v.value;
+      dragging = false; if (state.player?.device) state.player.device.volume_percent = n;
+      hold.vol = n; hold.volUntil = Date.now() + 2500;
+      await act.volume(n).catch(() => { hold.volUntil = 0; }); poll(); });
   }
 }
+// Losgelaten op dezelfde plek geeft geen 'change': dan ook het slepen beëindigen.
+['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(n => document.addEventListener(n, () => { if (dragging) setTimeout(() => { dragging = false; }, 400); }));
 
 async function renderDevices() {
   const main = $('#main');
@@ -3496,7 +3581,7 @@ document.addEventListener('click', async e => {
     if (b.dataset.alertDev) { const d = dev(b.dataset.alertDev); if (d) { if (kindOf(d) === 'doorbell') return doorbellPopup(d.id, false); return openDetail({ type: 'device', deviceId: d.id }); } return; }
     if (b.hasAttribute('data-bell-close')) { clearTimeout(dingTimer); return $('#bell')?.remove(); }
     if (b.dataset.bellQr) { try { await homey(`/manager/devices/device/${b.dataset.did}/capability/CMD_DOORBELL_QUICK_RESPONSE`, { method: 'PUT', body: { value: b.dataset.bellQr } }); toast('Bericht afgespeeld'); } catch (err) { toast(err.message, true); } return; }
-    if (b.dataset.page) { dash.page = +b.dataset.page; saveDash(); return renderHome(); }
+    if (b.dataset.page) { dash.page = +b.dataset.page; savePage(); return renderHome(); }
     if (b.dataset.dash) return dashAction(b.dataset.dash);
     if (b.dataset.badge) return badgeTap(b.dataset.badge);
     if (b.dataset.edit) return editAction(b.dataset.edit, b.dataset.tid);
@@ -3601,7 +3686,7 @@ async function wasteTick() {
 }
 
 /* ---------- Nachtmodus en klokscherm ---------- */
-const NIGHT = { on: null, saver: false, idleAt: Date.now(), bright: null, moved: 0 };
+const NIGHT = { on: null, saver: false, idleAt: Date.now(), moved: 0 };
 const hm = v => { const [h, m] = String(v || '').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 function isNight() {
   if (FLOW.night === 'on') return true; if (FLOW.night === 'off') return false;      // door een flow gezet
@@ -3619,9 +3704,11 @@ function nightCheck() {
 }
 function fullyBright(night) {
   try {
-    if (!window.fully?.setScreenBrightness || LS.get('nightDim') === 'off') return;
-    if (night) { if (NIGHT.bright == null) NIGHT.bright = fully.getScreenBrightness?.() ?? 200; fully.setScreenBrightness(25); }
-    else if (NIGHT.bright != null) { fully.setScreenBrightness(NIGHT.bright); NIGHT.bright = null; }
+    if (!window.fully?.setScreenBrightness) return;
+    // De helderheid van overdag wordt bewaard, ook als de pagina 's nachts herlaadt (bijvoorbeeld voor een nieuwe versie).
+    const day = LS.get('dayBright');
+    if (night && LS.get('nightDim') !== 'off') { if (day == null) LS.set('dayBright', fully.getScreenBrightness?.() ?? 200); fully.setScreenBrightness(25); }
+    else if (day != null) { fully.setScreenBrightness(Number(day)); LS.del('dayBright'); }
   } catch {}
 }
 function showSaver() {
