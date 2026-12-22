@@ -478,7 +478,7 @@
   .t-chart .ranges { display: flex; gap: 4px; }
   .t-chart .ranges button { padding: 6px 12px; border-radius: 10px; font-size: 0.9375rem; font-weight: 600; color: var(--sub); }
   .t-chart .ranges button[aria-pressed="true"] { background: rgba(127,127,127,.15); color: inherit; }
-  .t-chart svg.line { flex: 1; width: 100%; min-height: 40px; margin-top: 8px; }
+  .t-chart svg.line { flex: 1; width: 100%; min-height: 40px; margin-top: 8px; } .ch-x { display: flex; justify-content: space-between; margin-top: .375rem; font-size: .9375rem; color: var(--sub); font-variant-numeric: tabular-nums; }
   .t-presence .people { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
   .t-presence .person { display: flex; align-items: center; gap: 10px; font-weight: 600; }
   .t-presence .dot { width: 12px; height: 12px; border-radius: 50%; background: #c4c8ce; }
@@ -1476,7 +1476,7 @@ function renderSheet(open) {
     if (rows.length) body += `<div class="caps">${rows.join('')}</div>`;
     const gc = s.cap && c[s.cap] ? s.cap : numericCaps(d).map(x => x.c).find(x => ['measure_power', 'measure_temperature', 'measure_pvf_power_now'].includes(x));
     if (gc) { const ch = HY.charts['sheet:' + d.id + gc];
-      body += `<div class="sheet-chart"><div class="muted">${esc(c[gc].title || gc)} · laatste 24 uur</div>${ch?.values?.length > 1 ? sparkline(ch.values) : `<div class="muted">${ch?.done ? 'Geen verloop bekend' : 'Laden…'}</div>`}</div>`;
+      body += `<div class="sheet-chart"><div class="muted">${esc(c[gc].title || gc)} · laatste 24 uur</div>${ch?.values?.length > 1 ? `<div class="muted">${esc(chartPeaks(ch.values, d, gc))}</div>${chartLine(ch.values, gc)}` : `<div class="muted">${ch?.done ? 'Geen verloop bekend' : 'Laden…'}</div>`}</div>`;
       if (!ch) loadSheetChart(d.id, gc); }
     html = `${sheetHead(esc(d.name.trim()))}<p class="muted" style="margin:-6px 0 12px">${esc(HY.zones?.[d.zone]?.name || '')}</p>${body}`;
   }
@@ -1502,15 +1502,17 @@ async function loadEnergyHist(id) {
   EH[id] = { at: Date.now(), imp, exp, gas, err: imp.length ? null : 'Nog geen meetgegevens in Insights' };
   if (state.sheet?.id === id) renderSheet();
 }
-// Tellerstand → verbruik per dag: stand aan het begin van de volgende dag min die van deze dag (vandaag: de huidige stand)
-function perDay(pts, nowVal, days) {
-  if (!pts.length) return [];
-  const start = day => { const p = pts.find(x => x.t >= day); return p ? p.v : null; };
+// Tellerstand → verbruik per dag. Homey geeft gemiddelden per blok (6 uur); de stand om middernacht ligt daar tussenin.
+// todayVal: de dagteller van de meter zelf, als die er is.
+function perDay(pts, nowVal, days, todayVal) {
+  if (pts.length < 2) return [];
+  const half = (pts[1].t - pts[0].t) / 2, line = pts.map(p => ({ t: +p.t + half, v: p.v })).filter(p => p.t < Date.now()); if (nowVal != null) line.push({ t: Date.now(), v: nowVal });
+  const at = t => { const i = line.findIndex(p => p.t >= t); if (i < 0) return null; if (i === 0) return line[0].t - t < half ? line[0].v : null; const a = line[i - 1], b = line[i]; return a.v + (b.v - a.v) * (t - a.t) / ((b.t - a.t) || 1); };
   const out = [], today = new Date(); today.setHours(0, 0, 0, 0);
   for (let i = days - 1; i >= 0; i--) {
     const a = new Date(today); a.setDate(a.getDate() - i); const b = new Date(a); b.setDate(b.getDate() + 1);
-    const va = a < pts[0].t ? null : start(a), vb = i === 0 ? (nowVal ?? pts[pts.length - 1].v) : start(b);
-    out.push({ d: a, v: va != null && vb != null ? Math.max(0, vb - va) : null });
+    const va = at(+a), vb = i === 0 ? (nowVal ?? line.at(-1)?.v) : at(+b);
+    out.push({ d: a, v: i === 0 && todayVal != null ? todayVal : va != null && vb != null ? Math.max(0, vb - va) : null });
   }
   return out;
 }
@@ -1531,7 +1533,7 @@ function energyHistHTML(d, mode) {
   if (!h?.imp) return `<div class="ehist"><div class="muted" style="font-weight:600">Verbruik</div>${seg}<div class="muted">Laden…</div></div>`;
   if (h.err) return `<div class="ehist"><div class="muted" style="font-weight:600">Verbruik</div><div class="muted">${esc(h.err)}</div></div>`;
   const c = d.capabilitiesObj, days = 31;
-  const di = perDay(h.imp, c['meter_power.imported']?.value, days), de = perDay(h.exp, c['meter_power.exported']?.value, days), dg = perDay(h.gas, c.meter_gas?.value, days);
+  const di = perDay(h.imp, c['meter_power.imported']?.value, days, c['meter_power.imported_today']?.value), de = perDay(h.exp, c['meter_power.exported']?.value, days, c['meter_power.exported_today']?.value), dg = perDay(h.gas, c.meter_gas?.value, days, c['meter_gas.today']?.value);
   let I2 = di, E2 = de, G2 = dg;
   if (mode === 'w') { I2 = perWeek(di); E2 = perWeek(de); G2 = perWeek(dg); }
   // alleen perioden met gegevens, max. 14 dagen of 5 weken
@@ -2059,8 +2061,9 @@ const TILE = {
       .map(([r, l]) => `<button data-tact="range" data-range="${r}" data-tid="${t.id}" aria-pressed="${r === res}">${l}</button>`).join('');
     return `<div class="chart-top"><div style="min-width:0"><div class="sub2">${esc(t.label || d?.name || 'Grafiek')}</div>
       <div class="big" style="font-size:clamp(26px,2.6vw,40px)">${esc(d ? fmtCap(d, t.cap) : '–')}</div>
-      <div class="sub2">${esc(d?.capabilitiesObj?.[t.cap]?.title || t.cap)}</div></div><div class="ranges">${rb}</div></div>
-      ${vals.length > 1 ? sparkline(vals) : `<div class="muted" style="margin-top:auto">${ch?.err ? esc(ch.err) : 'Grafiek laden…'}</div>`}`;
+      </div><div class="ranges">${rb}</div></div>
+      <div class="sub2">${esc((d && chartPeaks(vals, d, t.cap)) || d?.capabilitiesObj?.[t.cap]?.title || t.cap)}</div>
+      ${vals.length > 1 ? chartLine(vals, t.cap) : `<div class="muted" style="margin-top:auto">${ch?.err ? esc(ch.err) : 'Grafiek laden…'}</div>`}`;
   },
 };
 function dateText() { const n = new Date(); const s = `${DAYS[n.getDay()]} ${n.getDate()} ${MONTHS[n.getMonth()]}`; return s[0].toUpperCase() + s.slice(1); }
@@ -2074,25 +2077,40 @@ function updateClock() {
     if (el.textContent !== v) { el.textContent = v; el.nextElementSibling.textContent = dateText(); }
   });
 }
-function sparkline(vals) {
+function sparkline(vals, zero) {
   const pts = vals.filter(p => p.v != null); if (pts.length < 2) return '';
   const xs = pts.map(p => new Date(p.t).getTime()), ys = pts.map(p => p.v);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys, ...(zero ? [0] : [])), y1 = Math.max(...ys);
   const W = 400, H = 100, pad = 6;
   const X = x => pad + (x - x0) / ((x1 - x0) || 1) * (W - 2 * pad), Y = y => H - pad - (y - y0) / ((y1 - y0) || 1) * (H - 2 * pad);
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join('');
   const last = pts.length - 1;
   return `<svg class="line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <path d="${d}L${X(xs[last])},${H}L${X(xs[0])},${H}Z" fill="var(--good)" opacity=".12"/>
+    <path d="${d}L${X(xs[last])},${zero ? Y(0) : H}L${X(xs[0])},${zero ? Y(0) : H}Z" fill="var(--good)" opacity=".12"/>${zero ? `<line x1="${pad}" x2="${W - pad}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" opacity=".25" vector-effect="non-scaling-stroke"/>` : ''}
     <path d="${d}" fill="none" stroke="var(--good)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
 }
-/* Verloop uit Homey Insights. Het vermogen van een apparaat (measure_power) bewaart Homey onder een andere naam: energy_power. */
+/* Lijn met tijden eronder, en in woorden wat de hoogste en laagste waarde was */
+const isPower = cap => /power/.test(cap || '') && !/^meter_/.test(cap || '');
+function chartLine(vals, cap) {
+  const pts = vals.filter(p => p.v != null); if (pts.length < 2) return '';
+  const a = +new Date(pts[0].t), b = +new Date(pts.at(-1).t), long = b - a > 36 * 36e5;
+  const lab = t => { const d = new Date(t); return long ? DAYS[d.getDay()].slice(0, 2) + ' ' + d.getDate() : d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }); };
+  return sparkline(vals, isPower(cap)) + `<div class="ch-x">${[0, .25, .5, .75].map(f => `<span>${lab(a + f * (b - a))}</span>`).join('')}<span>nu</span></div>`;
+}
+function chartPeaks(vals, d, cap) {
+  const pts = vals.filter(p => p.v != null); if (pts.length < 2) return '';
+  const hi = pts.reduce((x, p) => p.v > x.v ? p : x), lo = pts.reduce((x, p) => p.v < x.v ? p : x), t = new Date(hi.t), days = Math.round((new Date(new Date().toDateString()) - new Date(t.toDateString())) / 864e5);
+  const val = v => isPower(cap) ? kw(v) : fmtCap({ capabilitiesObj: { [cap]: { ...d.capabilitiesObj[cap], value: v } } }, cap);
+  return `Hoogst ${val(hi.v)} ${days === 0 ? '' : days === 1 ? 'gisteren ' : DAYS[t.getDay()] + ' '}om ${t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}, laagst ${val(lo.v)}`;
+}
+/* Verloop uit Homey Insights. Een Homey Pro van 2023 en later wil de volledige naam van de meting (homey:device:<id>:<meting>),
+   een oudere alleen het laatste deel. Het vermogen van een apparaat (measure_power) staat er onder een andere naam in: energy_power. */
 const LOG_NAME = {};       // per meting de naam die werkte
 async function insights(id, cap, resolution) {
-  const key = id + ':' + cap; let err;
-  for (const name of LOG_NAME[key] ? [LOG_NAME[key]] : cap === 'measure_power' ? ['energy_power', 'measure_power'] : [cap]) {
+  const key = id + ':' + cap, uri = 'homey:device:' + id, caps = cap === 'measure_power' ? ['energy_power', 'measure_power'] : [cap]; let err;
+  for (const name of LOG_NAME[key] ? [LOG_NAME[key]] : [...caps.map(c => uri + ':' + c), ...caps]) {
     try {
-      const r = await homey(`/manager/insights/log/homey:device:${id}/${name}/entry?resolution=${resolution}`);
+      const r = await homey(`/manager/insights/log/${encodeURIComponent(uri)}/${encodeURIComponent(name)}/entry?resolution=${resolution}`);
       LOG_NAME[key] = name; return Array.isArray(r) ? r : r?.values || [];
     } catch (e) { err = e; if (e.status !== 404) break; }
   }
