@@ -695,7 +695,11 @@
   .btn-ic svg { width: 1.1em; height: 1.1em; display: block; } .fm-card .fm-ic svg.ii { width: 1em; height: 1em; display: block; margin: 0 auto; } .cof-ring span svg.ii { width: 1.875rem; height: 1.875rem; transform: none; }
   .wx-big svg { width: 4.5rem; height: 4.5rem; display: block; } .wx-d .di svg { width: 1.75rem; height: 1.75rem; display: block; } .wx-hours .ic { color: var(--ink); } .wx-hours { overflow: visible; } .wx-d .di { margin-left: .25rem; } .arr svg.ii { stroke-width: 2.4; }
   .ic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.75rem, 1fr)); gap: .5rem; } .ic-grid button { height: 3.75rem; padding: 0; border-radius: .75rem; background: var(--off); display: grid; place-items: center; } .ic-grid svg { width: 1.875rem; height: 1.875rem; } .ic-grid button[aria-pressed="true"] { background: var(--bar); color: var(--bar-ink); }
+
+  /* Klokpagina (?klok): als schermbeveiliging in een kiosk-app zoals FreeKiosk. Alleen de klok, met de deurbel en meldingen eroverheen. */
+  .klok, .klok body { background: #000; } .klok .app, .klok #modal, .klok #toast, .klok .toast { visibility: hidden; } .klok #saver { transition: none; } .klok #bell { z-index: 70; } .klok #fmpop { z-index: 75; }
 </style>
+<script>if (/[?&]klok\b/.test(location.search)) document.documentElement.classList.add('klok');</script>
 </head>
 <body>
 <div class="app">
@@ -731,6 +735,8 @@ const LS = {
 /* App-modus: dit paneel wordt aangeboden door de Homey-app "Tablet Dashboard" (zie map homey-app).
    Dan praat de app met Homey en Spotify; indeling en instellingen staan centraal in de app. */
 const APP = window.HOMEY_APP || null;
+/* Klokpagina: een tweede venster boven het dashboard. Het dashboard eronder draait gewoon door, dus hier niets opslaan, laten klinken of vaak ophalen. */
+const KLOK = document.documentElement.classList.contains('klok');
 const SHARED_KEYS = ['preferredDevice', 'wxName', 'wxLat', 'wxLon', 'chime', 'nightOn', 'nightFrom', 'nightTo', 'nightDim', 'saverMin', 'saverNight', 'morningOn'];
 if (APP) {
   const st = APP.store || {};
@@ -745,7 +751,7 @@ let appSaveTimer, appPending = {}, appSending = Promise.resolve();
 /* Volgnummer van de indeling waar deze tablet mee werkt. null = Homey-app van vóór 1.3.1, die houdt geen volgnummer bij. */
 let dashRev = APP?.dashRev ?? null, dashNew = null;
 function appSave(part) {
-  if (!APP) return;
+  if (!APP || KLOK) return;
   appPending = { ...appPending, ...part };
   clearTimeout(appSaveTimer);
   appSaveTimer = setTimeout(() => { appSending = appSending.then(appSend); }, 400);   // na elkaar, zodat het volgnummer klopt
@@ -1118,7 +1124,7 @@ async function poll() {
     }
     updateLive();
   } catch (e) { next = 15000; /* toon niets bij poll-fouten, wel wat rustiger opnieuw proberen */ }
-  pollTimer = setTimeout(poll, document.hidden ? 15000 : next);
+  pollTimer = setTimeout(poll, document.hidden || KLOK ? 15000 : next);
 }
 function currentPos() {
   const p = state.player; if (!p?.item) return 0;
@@ -1264,7 +1270,7 @@ async function homeyPoll() {
   } catch (e) { HY.err = e.message; }
   if (state.view === 'home') { refreshTiles(t => HOMEY_TYPES.includes(t.type)); renderDashTop(); } else renderRail();
   if (state.sheet) renderSheet();
-  homeyTimer = setTimeout(homeyPoll, RT.live ? 60000 : document.hidden || state.view !== 'home' ? 20000 : 4000);
+  homeyTimer = setTimeout(homeyPoll, RT.live ? 60000 : document.hidden || KLOK || state.view !== 'home' ? 20000 : 4000);
 }
 const HOMEY_TYPES = ['device', 'zone', 'mood', 'flow', 'chart', 'presence', 'timeline', 'gauge', 'text', 'waste'];
 const dev = id => HY.devices?.[id];
@@ -2625,7 +2631,7 @@ async function pressButton(t, btn) {
 /* ---------- Onderhoud: tablet meldt wat hij kan, en herlaadt zichzelf bij een nieuwe versie ---------- */
 const tabletId = (() => { let id = LS.get('tabletId'); if (!id) { id = uid() + uid(); LS.set('tabletId', id); } return id; })();
 function reportClient() {
-  if (!APP) return;
+  if (!APP || KLOK) return;
   let bright = false; try { bright = typeof window.fully?.setScreenBrightness === 'function' && fully.getScreenBrightness?.() != null; } catch {}
   appPost("/client", { id: tabletId, fully: !!window.fully, brightness: bright, tts: !!(window.fully?.textToSpeech || window.speechSynthesis),
     screen: innerWidth + '×' + innerHeight, name: (() => { try { return window.fully?.getDeviceName?.() || ''; } catch { return ''; } })() }).catch(() => {});
@@ -2679,7 +2685,7 @@ function dismissFlow(id) {
   appPost('/flow/dismiss', { id }).catch(() => {});
 }
 function speak(text) {
-  if (!text) return;
+  if (!text || KLOK) return;
   try { if (window.fully?.textToSpeech) return fully.textToSpeech(text, 'nl_NL'); } catch {}
   try { const u = new SpeechSynthesisUtterance(text); u.lang = 'nl-NL'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {}
 }
@@ -2964,6 +2970,7 @@ function doorbellPopup(id, rang) {
   clearTimeout(dingTimer); dingTimer = setTimeout(() => $('#bell')?.remove(), 90e3);
 }
 function chime() {
+  if (KLOK) return;
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     [[659, 0], [523, 0.45]].forEach(([f, at]) => {
@@ -3887,6 +3894,8 @@ function renderSettings() {
     <label for="smin">Klokscherm na een tijd zonder aanraken</label>
     <select id="smin">${[['0', 'Nooit'], ['1', '1 minuut'], ['2', '2 minuten'], ['5', '5 minuten'], ['10', '10 minuten'], ['30', '30 minuten']].map(([v, l]) => `<option value="${v}" ${String(LS.get('saverMin') ?? '5') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <label class="chk"><input type="checkbox" id="snight" ${LS.get('saverNight') === 'on' ? 'checked' : ''}> Klokscherm alleen 's nachts</label>
+    <p class="sub">Gebruik je FreeKiosk met bewegingsdetectie? Kies daar bij Schermbeveiliging de stijl Webpagina en vul dit adres in: <b>${esc(location.origin + location.pathname)}?klok</b>. Beweging haalt de klok dan weg.
+      ${kioskKlok() ? 'Op dit scherm loopt de klok al zo; de tijd hierboven geldt hier dan niet.' : ''}</p>
     <label class="chk"><input type="checkbox" id="smorn" ${LS.get('morningOn') !== 'off' ? 'checked' : ''}> Ochtendscherm (weer, afval, agenda) bij de eerste aanraking 's ochtends</label>
     <button class="btn ghost" data-morning-now style="margin-top:6px">Ochtendscherm nu tonen</button>
     <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
@@ -4130,7 +4139,8 @@ async function wasteTick() {
 }
 
 /* ---------- Nachtmodus en klokscherm ---------- */
-const NIGHT = { on: null, saver: false, idleAt: Date.now(), moved: 0 };
+const NIGHT = { on: null, saver: false, idleAt: Date.now(), moved: 0, klokAt: 0 };
+const kioskKlok = () => Date.now() - Number(LS.get('klokAt') || 0) < 3 * 864e5;       // de klokpagina is hier de laatste dagen gebruikt
 const hm = v => { const [h, m] = String(v || '').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 function isNight() {
   if (FLOW.night === 'on') return true; if (FLOW.night === 'off') return false;      // door een flow gezet
@@ -4142,6 +4152,9 @@ function nightCheck() {
   const n = isNight();
   if (n !== NIGHT.on) { NIGHT.on = n; document.body.classList.toggle('night', n); fullyBright(n); }
   const min = Number(LS.get('saverMin') ?? 5), onlyNight = LS.get('saverNight') === 'on';
+  // Toont een kiosk-app hier de klokpagina, dan blijft het eigen klokscherm weg: dat zou na beweging blijven staan.
+  if (KLOK) { if (Date.now() - NIGHT.klokAt > 60e3) LS.set('klokAt', String(NIGHT.klokAt = Date.now())); }
+  else if (kioskKlok()) { if (NIGHT.saver) hideSaver(); return; }
   if (!NIGHT.saver && min > 0 && (!onlyNight || n) && Date.now() - NIGHT.idleAt > min * 60e3
       && state.view === 'home' && !state.edit && !$('#bell') && !$('#modal') && !state.setup) showSaver();
   if (NIGHT.saver) updateSaver();
@@ -4161,7 +4174,7 @@ function showSaver() {
   el.innerHTML = '<div class="sv"><div class="sv-clock"></div><div class="sv-date"></div><div class="sv-info"></div><div class="sv-alert"></div><div class="sv-music"></div></div>';
   NIGHT.moved = 0; updateSaver(); requestAnimationFrame(() => el.classList.add('on'));
 }
-function hideSaver() { NIGHT.saver = false; NIGHT.idleAt = Date.now(); const el = $('#saver'); if (el) el.remove(); }
+function hideSaver() { if (KLOK) return; NIGHT.saver = false; NIGHT.idleAt = Date.now(); const el = $('#saver'); if (el) el.remove(); }
 function updateSaver() {
   const el = $('#saver'); if (!el) return;
   const d = new Date(), set = (sel, txt) => { const n = el.querySelector(sel); if (n && n.textContent !== txt) n.textContent = txt; },
@@ -4227,6 +4240,7 @@ function renderMorning(open) {
 }
 // Elke aanraking telt als activiteit; een tik op het klokscherm sluit het (zonder iets anders aan te tikken).
 ['pointerdown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, e => {
+  if (KLOK) { if (ev === 'pointerdown') location.replace(location.pathname); return; }       // in een gewone browser: tik opent het dashboard
   const idle = Date.now() - NIGHT.idleAt;
   NIGHT.idleAt = Date.now();
   if (NIGHT.saver) { e.preventDefault(); e.stopPropagation(); NIGHT.swallow = Date.now(); hideSaver(); if (morningDue()) openMorning(); return; }
@@ -4239,6 +4253,7 @@ document.addEventListener('click', e => { if (Date.now() - (NIGHT.swallow || 0) 
 /* ---------- Start ---------- */
 (async () => {
   scaleRoot(); document.body.classList.toggle('night', isNight());      // meteen goed, zonder flits
+  if (KLOK) showSaver();
   try { await handlePair(); } catch (e) { toast(e.message, true); }
   try { await handleRedirect(); } catch (e) { toast(e.message, true); }
   render();
